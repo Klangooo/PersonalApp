@@ -1,0 +1,78 @@
+/*!
+ * Copyright (C) Microsoft Corporation. All rights reserved.
+ * This file is auto-generated. Do not modify it manually.
+ * Changes to this file may be overwritten.
+ */
+
+export const dataSourcesInfo = {
+  "cr6ca_appsettings": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_appsettingid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_assets": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_assetid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_budgetcategories": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_budgetcategoryid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_budgets": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_budgetid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_categories": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_categoryid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_expenses": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_expenseid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_expensetemplates": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_expensetemplateid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_goals": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_goalid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_incomes": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_incomeid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_positions": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_positionid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  }
+};
