@@ -3,12 +3,12 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "scripts": {
-    "start": "set NODE_EXTRA_CA_CERTS=./abb-ca.pem && expo start",
+    "start": "cross-env NODE_EXTRA_CA_CERTS=./abb-ca.pem expo start",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "set NODE_EXTRA_CA_CERTS=./abb-ca.pem && expo run:android",
-    "ios": "set NODE_EXTRA_CA_CERTS=./abb-ca.pem && expo run:ios",
-    "web": "set NODE_EXTRA_CA_CERTS=./abb-ca.pem && expo start --web",
-    "lint": "set NODE_EXTRA_CA_CERTS=./abb-ca.pem && expo lint",
+    "android": "cross-env NODE_EXTRA_CA_CERTS=./abb-ca.pem expo run:android",
+    "ios": "cross-env NODE_EXTRA_CA_CERTS=./abb-ca.pem expo run:ios",
+    "web": "cross-env NODE_EXTRA_CA_CERTS=./abb-ca.pem expo start --web",
+    "lint": "cross-env NODE_EXTRA_CA_CERTS=./abb-ca.pem expo lint",
     "test": "npx tsc -p tsconfig.test.json && node --test .test-build/todo-date-helpers.test.js"
   },
   "dependencies": {
@@ -43,6 +43,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.2.2",
+    "cross-env": "^10.1.0",
     "typescript": "~5.9.2"
   },
   "private": true
