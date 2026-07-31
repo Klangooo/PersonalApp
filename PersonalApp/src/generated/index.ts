@@ -15,6 +15,8 @@ export * as Cr6ca_expensetemplatesModel from './models/Cr6ca_expensetemplatesMod
 export * as Cr6ca_goalsModel from './models/Cr6ca_goalsModel';
 export * as Cr6ca_incomesModel from './models/Cr6ca_incomesModel';
 export * as Cr6ca_positionsModel from './models/Cr6ca_positionsModel';
+export * as Cr6ca_receivableinstallmentsModel from './models/Cr6ca_receivableinstallmentsModel';
+export * as Cr6ca_receivablesModel from './models/Cr6ca_receivablesModel';
 
 // Services
 export * from './services/Cr6ca_appsettingsService';
@@ -27,3 +29,5 @@ export * from './services/Cr6ca_expensetemplatesService';
 export * from './services/Cr6ca_goalsService';
 export * from './services/Cr6ca_incomesService';
 export * from './services/Cr6ca_positionsService';
+export * from './services/Cr6ca_receivableinstallmentsService';
+export * from './services/Cr6ca_receivablesService';

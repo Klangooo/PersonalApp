@@ -1,0 +1,99 @@
+{
+  "environmentUrl": "https://orgde3ea0eb.crm4.dynamics.com/",
+  "verifiedAt": "2026-07-31T08:23:03.910-03:00",
+  "tables": {
+    "cr6ca_receivable": {
+      "entitySetName": "cr6ca_receivables",
+      "primaryId": "cr6ca_receivableid",
+      "primaryName": "cr6ca_name",
+      "columns": {
+        "cr6ca_name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "primaryName": true
+        },
+        "cr6ca_debtor_name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 200
+        },
+        "cr6ca_total_amount": {
+          "type": "money",
+          "required": true
+        },
+        "cr6ca_total_installments": {
+          "type": "integer",
+          "required": true
+        },
+        "cr6ca_first_due_date": {
+          "type": "datetime",
+          "required": true,
+          "format": "date-only",
+          "behavior": "user-local"
+        },
+        "cr6ca_notes": {
+          "type": "memo",
+          "required": false,
+          "maxLength": 8000
+        }
+      }
+    },
+    "cr6ca_receivableinstallment": {
+      "entitySetName": "cr6ca_receivableinstallments",
+      "primaryId": "cr6ca_receivableinstallmentid",
+      "primaryName": "cr6ca_name",
+      "columns": {
+        "cr6ca_name": {
+          "type": "string",
+          "required": true,
+          "maxLength": 100,
+          "primaryName": true
+        },
+        "cr6ca_amount": {
+          "type": "money",
+          "required": true
+        },
+        "cr6ca_installment_number": {
+          "type": "integer",
+          "required": true
+        },
+        "cr6ca_total_installments": {
+          "type": "integer",
+          "required": true
+        },
+        "cr6ca_due_date": {
+          "type": "datetime",
+          "required": true,
+          "format": "date-only",
+          "behavior": "user-local"
+        },
+        "cr6ca_received_date": {
+          "type": "datetime",
+          "required": false,
+          "format": "date-time",
+          "behavior": "user-local"
+        },
+        "cr6ca_income_id": {
+          "type": "string",
+          "required": false,
+          "maxLength": 100
+        }
+      },
+      "relationships": [
+        {
+          "schemaName": "Cr6ca_Receivable_ReceivableInstallment",
+          "type": "one-to-many",
+          "referencedEntity": "cr6ca_receivable",
+          "referencingEntity": "cr6ca_receivableinstallment",
+          "lookup": {
+            "logicalName": "cr6ca_receivableid",
+            "schemaName": "Cr6ca_ReceivableId",
+            "displayName": "Receivable",
+            "required": true
+          }
+        }
+      ]
+    }
+  }
+}

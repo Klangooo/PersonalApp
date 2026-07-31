@@ -74,5 +74,19 @@ export const dataSourcesInfo = {
     "primaryKey": "cr6ca_positionid",
     "dataSourceType": "Dataverse",
     "apis": {}
+  },
+  "cr6ca_receivables": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_receivableid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "cr6ca_receivableinstallments": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_receivableinstallmentid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
   }
 };

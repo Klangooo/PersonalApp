@@ -1,18 +1,18 @@
 # FinControl
 
-**Vision:** App pessoal de controle financeiro que centraliza gastos, receitas, investimentos e metas em uma interface moderna e automatizada, eliminando a falta de visibilidade sobre onde o dinheiro está indo e se os investimentos estão rendendo.
+**Vision:** App pessoal de controle financeiro para consolidar despesas, receitas, orçamento, carteira e metas em uma única interface prática.
 
-**For:** Uso pessoal (único usuário)
+**For:** Uso pessoal (single-user)
 
-**Solves:** Ausência total de controle sobre despesas, sem visibilidade de categorização de gastos e sem acompanhamento real de retorno de investimentos.
+**Current focus:** Operação diária completa no Power Apps Code App com Dataverse como fonte única de dados.
 
 ## Goals
 
-- Saber exatamente quanto posso gastar por mês após despesas fixas e investimentos
-- Visualizar de forma clara onde estou gastando mais (por categoria/período)
-- Acompanhar se meus investimentos estão dando retorno real
-- Avançar em metas financeiras concretas (viagens, compras, reserva de emergência)
-- Minimizar entrada manual de dados com automações
+- Visibilidade mensal real de entradas, saídas e saldo
+- Controle de orçamento por categoria com acompanhamento de consumo
+- Gestão de carteira e acompanhamento de evolução patrimonial
+- Progresso de metas financeiras com atualização contínua
+- Redução de trabalho manual com automações de lançamento
 
 ## Tech Stack
 
@@ -23,35 +23,41 @@
 - Platform: Power Apps Code App
 - Database: Dataverse
 
-**Key dependencies:**
+**UI e dados:**
 
-- @microsoft/power-apps (SDK)
-- @microsoft/power-apps-vite (build plugin)
-- Biblioteca de UI (a definir — Fluent UI recomendado para Power Platform)
+- Shadcn/ui + Tailwind para interface
+- Serviços/modelos gerados via `@microsoft/power-apps`
+- Charts com `chart.js` + `react-chartjs-2`
 
-## Scope
+## Estado Atual (implementado)
 
-**v1 includes:**
+- Dashboard consolidado com KPIs, gráficos por categoria/mês e top 5 despesas
+- Módulo de despesas com CRUD, filtros, importação CSV e automações:
+  - criação em série para despesas fixas
+  - criação de todas as parcelas para despesas parceladas
+  - propagação de edição para ocorrências futuras
+  - exclusão com opção de remover somente uma ou futuras
+- Módulo de receitas com CRUD, filtros e lançamento rápido de salário do mês
+- Módulo de orçamento mensal com total permitido, gasto, restante e alocação por categoria
+- Módulo de carteira com gestão de ativos/posições, KPIs de lucro/prejuízo e alocação por tipo
+- Módulo de metas com CRUD, status e aporte incremental
+- Módulo de templates de despesa com CRUD e aplicação manual de template
+- Configurações com:
+  - gestão de categorias (despesa/receita)
+  - preferências (salário padrão e dia do salário)
+  - carga inicial de categorias padrão
 
-- Cadastro de despesas fixas e variáveis com categorização
-- Registro de receitas (salário, proventos de investimentos)
-- Dashboard de gastos por categoria e por mês
-- Orçamento mensal (quanto posso gastar)
-- Carteira de investimentos (ativos, valores atuais, % alocação)
-- Metas financeiras (viagens, compras, reserva de emergência) com progresso
-- Automatizações para facilitar entrada de dados (despesas recorrentes, duplicação, etc.)
-
-**Explicitly out of scope:**
+## Out of Scope (por enquanto)
 
 - Integração automática com bancos/corretoras
-- Sugestão de rebalanceamento de carteira
-- Projeções e simulações
+- Rebalanceamento automático de carteira
+- Projeções e simulações financeiras
 - Notificações/alertas
 - Relatórios exportáveis
 - Multi-usuário / compartilhamento
 
 ## Constraints
 
-- Timeline: Sem prazo fixo — desenvolvimento no tempo livre
-- Technical: Deve rodar como Power Apps Code App no Power Platform
-- Resources: Desenvolvedor solo
+- Timeline: evolução contínua, sem deadline rígida
+- Technical: execução dentro do ecossistema Power Platform (Code App + Dataverse)
+- Resources: desenvolvedor solo

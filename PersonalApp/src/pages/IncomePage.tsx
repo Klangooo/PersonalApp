@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
 import { Pencil, Repeat, Trash2 } from "lucide-react";
+import { ConfirmReceivablePaymentDialog } from "@/components/incomes/ConfirmReceivablePaymentDialog";
+import { DeleteReceivableDialog, type DeleteReceivableContext } from "@/components/incomes/DeleteReceivableDialog";
+import { EditReceivableInstallmentDialog, type EditInstallmentContext } from "@/components/incomes/EditReceivableInstallmentDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { IncomeFormDialog } from "@/components/incomes/IncomeFormDialog";
+import { ReceivableFormDialog } from "@/components/incomes/ReceivableFormDialog";
+import { ReceivablesSummaryCards } from "@/components/incomes/ReceivablesSummaryCards";
+import {
+  type ReceivableInstallmentRow,
+  ReceivablesTable,
+} from "@/components/incomes/ReceivablesTable";
 import {
   Select,
   SelectContent,
@@ -19,12 +29,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
+import type { Cr6ca_receivables } from "@/generated/models/Cr6ca_receivablesModel";
 import { Cr6ca_incomesService } from "@/generated/services/Cr6ca_incomesService";
+import { Cr6ca_receivableinstallmentsService } from "@/generated/services/Cr6ca_receivableinstallmentsService";
+import { Cr6ca_receivablesService } from "@/generated/services/Cr6ca_receivablesService";
 import { getSetting } from "@/lib/appsettings";
 import { buildIncomeMonthFilter, IncomeType, typeLabel } from "@/lib/income-helpers";
+import {
+  isReceivableInstallmentConfirmed,
+  RECEIVABLE_INCOME_SOURCE,
+} from "@/lib/receivable-helpers";
 import { formatBRL, formatDateBR, monthKey } from "@/lib/utils";
-import { IncomeFormDialog } from "@/components/incomes/IncomeFormDialog";
 
 const INCOME_SELECT = [
   "cr6ca_incomeid",
@@ -37,6 +54,41 @@ const INCOME_SELECT = [
   "cr6ca_day_of_month",
   "cr6ca_notes",
 ];
+
+const RECEIVABLE_AGREEMENT_SELECT = [
+  "cr6ca_receivableid",
+  "cr6ca_name",
+  "cr6ca_debtor_name",
+  "cr6ca_notes",
+] as const;
+
+const RECEIVABLE_INSTALLMENT_SELECT = [
+  "cr6ca_receivableinstallmentid",
+  "_cr6ca_receivableid_value",
+  "cr6ca_installment_number",
+  "cr6ca_total_installments",
+  "cr6ca_amount",
+  "cr6ca_due_date",
+  "cr6ca_received_date",
+  "cr6ca_income_id",
+] as const;
+
+type ReceivableInstallmentListRow = ReceivableInstallmentRow & {
+  installmentId: string;
+  incomeId?: string;
+};
+
+interface ReceivableConfirmContext {
+  installmentId: string;
+  debtorName: string;
+  description: string;
+  installmentNumber: number;
+  totalInstallments: number;
+  amount: number;
+  dueDate: string;
+  receivedDate?: string;
+  incomeId?: string;
+}
 
 export default function IncomePage() {
   const [incomes, setIncomes] = useState<Cr6ca_incomes[]>([]);
@@ -51,6 +103,26 @@ export default function IncomePage() {
   // Dialog
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingIncome, setEditingIncome] = useState<Cr6ca_incomes | null>(null);
+  const [receivableDialogOpen, setReceivableDialogOpen] = useState(false);
+  const [editingReceivable, setEditingReceivable] = useState<Cr6ca_receivables | null>(
+    null
+  );
+  const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const [confirmingInstallment, setConfirmingInstallment] =
+    useState<ReceivableConfirmContext | null>(null);
+
+  const [editInstallmentOpen, setEditInstallmentOpen] = useState(false);
+  const [editingInstallment, setEditingInstallment] = useState<EditInstallmentContext | null>(null);
+
+  const [deleteReceivableOpen, setDeleteReceivableOpen] = useState(false);
+  const [deletingReceivable, setDeletingReceivable] = useState<DeleteReceivableContext | null>(null);
+
+  const [receivableInstallments, setReceivableInstallments] = useState<
+    ReceivableInstallmentListRow[]
+  >([]);
+  const [receivablesLoading, setReceivablesLoading] = useState(true);
+  const [receivablesError, setReceivablesError] = useState<string | null>(null);
+  const [receivablesRefreshKey, setReceivablesRefreshKey] = useState(0);
 
   // Salary default (for KPI card)
   const [defaultSalary, setDefaultSalary] = useState<string | null>(null);
@@ -82,6 +154,63 @@ export default function IncomePage() {
     }
     loadIncomes();
   }, [filterMonth, filterType, refreshKey]);
+
+  useEffect(() => {
+    async function loadReceivables() {
+      setReceivablesLoading(true);
+      setReceivablesError(null);
+
+      const [agreementsRes, installmentsRes] = await Promise.all([
+        Cr6ca_receivablesService.getAll({
+          select: [...RECEIVABLE_AGREEMENT_SELECT],
+        }),
+        Cr6ca_receivableinstallmentsService.getAll({
+          select: [...RECEIVABLE_INSTALLMENT_SELECT],
+        }),
+      ]);
+
+      if (!agreementsRes.success) {
+        setReceivablesError(agreementsRes.error?.message ?? "Erro ao carregar acordos.");
+        setReceivablesLoading(false);
+        return;
+      }
+
+      if (!installmentsRes.success) {
+        setReceivablesError(installmentsRes.error?.message ?? "Erro ao carregar parcelas.");
+        setReceivablesLoading(false);
+        return;
+      }
+
+      const agreementsById = new Map(
+        agreementsRes.data.map((agreement) => [agreement.cr6ca_receivableid, agreement] as const)
+      );
+
+      const rows: ReceivableInstallmentListRow[] = installmentsRes.data.map((installment) => {
+        const agreementId =
+          installment._cr6ca_receivableid_value ?? installment.cr6ca_receivableinstallmentid;
+        const agreement = agreementsById.get(agreementId);
+
+        return {
+          installmentId: installment.cr6ca_receivableinstallmentid,
+          agreementId,
+          installmentNumber: installment.cr6ca_installment_number ?? 0,
+          totalInstallments: installment.cr6ca_total_installments ?? 0,
+          amount: installment.cr6ca_amount ?? 0,
+          dueDate: installment.cr6ca_due_date ?? "",
+          receivedDate: installment.cr6ca_received_date,
+          incomeId: installment.cr6ca_income_id,
+          debtorName: agreement?.cr6ca_debtor_name ?? "—",
+          description: agreement?.cr6ca_name ?? "Acordo sem descrição",
+          notes: agreement?.cr6ca_notes,
+        };
+      });
+
+      setReceivableInstallments(rows);
+      setReceivablesLoading(false);
+    }
+
+    loadReceivables();
+  }, [receivablesRefreshKey]);
 
   // KPI
   const total = incomes.reduce((acc, i) => acc + (i.cr6ca_amount ?? 0), 0);
@@ -139,7 +268,7 @@ export default function IncomePage() {
       cr6ca_income_type: IncomeType.Salario,
       cr6ca_is_recurring: true,
       cr6ca_day_of_month: dayNum,
-    } as any);
+    } as Parameters<typeof Cr6ca_incomesService.create>[0]);
 
     if (res.success) {
       setRefreshKey((k) => k + 1);
@@ -148,179 +277,324 @@ export default function IncomePage() {
     }
   }
 
+  function handleNewReceivableAgreement() {
+    setEditingReceivable(null);
+    setReceivableDialogOpen(true);
+  }
+
+  function handleEditInstallment(installment: ReceivableInstallmentListRow) {
+    setEditingInstallment({
+      installmentId: installment.installmentId,
+      installmentNumber: installment.installmentNumber,
+      totalInstallments: installment.totalInstallments,
+      amount: installment.amount,
+      dueDate: installment.dueDate,
+      debtorName: installment.debtorName,
+      description: installment.description,
+    });
+    setEditInstallmentOpen(true);
+  }
+
+  function handleDeleteInstallment(installment: ReceivableInstallmentListRow) {
+    const agreementInstallments = receivableInstallments
+      .filter((row) => row.agreementId === installment.agreementId)
+      .map((row) => ({ installmentId: row.installmentId, incomeId: row.incomeId }));
+
+    setDeletingReceivable({
+      installmentId: installment.installmentId,
+      incomeId: installment.incomeId,
+      agreementId: installment.agreementId,
+      debtorName: installment.debtorName,
+      description: installment.description,
+      installmentNumber: installment.installmentNumber,
+      totalInstallments: installment.totalInstallments,
+      amount: installment.amount,
+      dueDate: installment.dueDate,
+      agreementInstallments,
+    });
+    setDeleteReceivableOpen(true);
+  }
+
+  function handleOpenConfirmInstallment(installment: ReceivableInstallmentListRow) {
+    const alreadyConfirmed = isReceivableInstallmentConfirmed({
+      receivedDate: installment.receivedDate,
+      incomeId: installment.incomeId,
+    });
+    if (alreadyConfirmed) {
+      return;
+    }
+
+    setConfirmingInstallment({
+      installmentId: installment.installmentId,
+      debtorName: installment.debtorName,
+      description: installment.description,
+      installmentNumber: installment.installmentNumber,
+      totalInstallments: installment.totalInstallments,
+      amount: installment.amount,
+      dueDate: installment.dueDate,
+      receivedDate: installment.receivedDate,
+      incomeId: installment.incomeId,
+    });
+    setConfirmDialogOpen(true);
+  }
+
+  function handleReceivableSaved() {
+    setReceivablesRefreshKey((k) => k + 1);
+    setRefreshKey((k) => k + 1);
+  }
+
+  function handleInstallmentConfirmed() {
+    setReceivablesRefreshKey((k) => k + 1);
+    setRefreshKey((k) => k + 1);
+    setConfirmingInstallment(null);
+  }
+
+  function handleConfirmDialogOpenChange(open: boolean) {
+    setConfirmDialogOpen(open);
+    if (!open) {
+      setConfirmingInstallment(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Receitas</h1>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={handleLancarSalario}>
-            Lançar salário do mês
-          </Button>
-          <Button onClick={handleNew}>Nova Receita</Button>
-        </div>
-      </div>
+      <h1 className="text-2xl font-bold">Receitas</h1>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total no mês
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{formatBRL(total)}</p>
-          </CardContent>
-        </Card>
+      <Tabs defaultValue="receitas" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="receitas">Receitas</TabsTrigger>
+          <TabsTrigger value="a-receber">A Receber</TabsTrigger>
+        </TabsList>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Quantidade de receitas no mês
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{count}</p>
-          </CardContent>
-        </Card>
+        <TabsContent value="receitas" className="space-y-6">
+          {/* Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div />
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={handleLancarSalario}>
+                Lançar salário do mês
+              </Button>
+              <Button onClick={handleNew}>Nova Receita</Button>
+            </div>
+          </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Salário fixo configurado
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">
-              {defaultSalary ? formatBRL(parseFloat(defaultSalary)) : "—"}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
+          {/* KPI Cards */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  Total no mês
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold">{formatBRL(total)}</p>
+              </CardContent>
+            </Card>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3">
-        <Input
-          type="month"
-          value={filterMonth}
-          onChange={(e) => setFilterMonth(e.target.value)}
-          className="w-44"
-        />
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  Quantidade de receitas no mês
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold">{count}</p>
+              </CardContent>
+            </Card>
 
-        <Select value={filterType} onValueChange={setFilterType}>
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Todos os tipos" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Todas</SelectItem>
-            <SelectItem value={String(IncomeType.Salario)}>Salário</SelectItem>
-            <SelectItem value={String(IncomeType.Provento)}>Provento</SelectItem>
-            <SelectItem value={String(IncomeType.Outro)}>Outro</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-muted-foreground">
+                  Salário fixo configurado
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold">
+                  {defaultSalary ? formatBRL(parseFloat(defaultSalary)) : "—"}
+                </p>
+              </CardContent>
+            </Card>
+          </div>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+          {/* Filters */}
+          <div className="flex flex-wrap gap-3">
+            <Input
+              type="month"
+              value={filterMonth}
+              onChange={(e) => setFilterMonth(e.target.value)}
+              className="w-44"
+            />
 
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Data</TableHead>
-                <TableHead>Descrição</TableHead>
-                <TableHead>Fonte</TableHead>
-                <TableHead>Tipo</TableHead>
-                <TableHead>Recorrente</TableHead>
-                <TableHead className="text-right">Valor</TableHead>
-                <TableHead className="text-right">Ações</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="py-8 text-center text-muted-foreground"
-                  >
-                    Carregando...
-                  </TableCell>
-                </TableRow>
-              ) : incomes.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={7}
-                    className="py-8 text-center text-muted-foreground"
-                  >
-                    Sem receitas para este filtro.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                incomes.map((income) => (
-                  <TableRow key={income.cr6ca_incomeid}>
-                    <TableCell>
-                      {income.cr6ca_income_date
-                        ? formatDateBR(income.cr6ca_income_date)
-                        : "—"}
-                    </TableCell>
+            <Select value={filterType} onValueChange={setFilterType}>
+              <SelectTrigger className="w-40">
+                <SelectValue placeholder="Todos os tipos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                <SelectItem value={String(IncomeType.Salario)}>Salário</SelectItem>
+                <SelectItem value={String(IncomeType.Provento)}>Provento</SelectItem>
+                <SelectItem value={String(IncomeType.Outro)}>Outro</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-                    <TableCell>{income.cr6ca_name ?? "—"}</TableCell>
+          {error && <p className="text-sm text-red-500">{error}</p>}
 
-                    <TableCell className="text-muted-foreground">
-                      {income.cr6ca_source ?? "—"}
-                    </TableCell>
-
-                    <TableCell>
-                      <Badge variant="outline">
-                        {typeLabel(income.cr6ca_income_type)}
-                      </Badge>
-                    </TableCell>
-
-                    <TableCell>
-                      {income.cr6ca_is_recurring ? (
-                        <Repeat className="h-4 w-4 text-muted-foreground" />
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
-
-                    <TableCell className="text-right font-medium">
-                      {formatBRL(income.cr6ca_amount ?? 0)}
-                    </TableCell>
-
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleEdit(income)}
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDelete(income)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
+          {/* Table */}
+          <Card>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Data</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead>Fonte</TableHead>
+                    <TableHead>Tipo</TableHead>
+                    <TableHead>Recorrente</TableHead>
+                    <TableHead className="text-right">Valor</TableHead>
+                    <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                  {loading ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={7}
+                        className="py-8 text-center text-muted-foreground"
+                      >
+                        Carregando...
+                      </TableCell>
+                    </TableRow>
+                  ) : incomes.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={7}
+                        className="py-8 text-center text-muted-foreground"
+                      >
+                        Sem receitas para este filtro.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    incomes.map((income) => (
+                      <TableRow key={income.cr6ca_incomeid}>
+                        <TableCell>
+                          {income.cr6ca_income_date ? formatDateBR(income.cr6ca_income_date) : "—"}
+                        </TableCell>
+
+                        <TableCell>{income.cr6ca_name ?? "—"}</TableCell>
+
+                        <TableCell className="text-muted-foreground">
+                          {income.cr6ca_source === RECEIVABLE_INCOME_SOURCE ? (
+                            <Badge variant="secondary">{RECEIVABLE_INCOME_SOURCE}</Badge>
+                          ) : (
+                            income.cr6ca_source ?? "—"
+                          )}
+                        </TableCell>
+
+                        <TableCell>
+                          <Badge variant="outline">{typeLabel(income.cr6ca_income_type)}</Badge>
+                        </TableCell>
+
+                        <TableCell>
+                          {income.cr6ca_is_recurring ? (
+                            <Repeat className="h-4 w-4 text-muted-foreground" />
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+
+                        <TableCell className="text-right font-medium">
+                          {formatBRL(income.cr6ca_amount ?? 0)}
+                        </TableCell>
+
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleEdit(income)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDelete(income)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="a-receber" className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              Cadastre acordos, acompanhe parcelas e confirme recebimentos.
+            </p>
+            <Button onClick={handleNewReceivableAgreement}>Novo acordo</Button>
+          </div>
+
+          {receivablesError && <p className="text-sm text-red-500">{receivablesError}</p>}
+
+          <ReceivablesSummaryCards installments={receivableInstallments} />
+          <ReceivablesTable
+            installments={receivableInstallments}
+            loading={receivablesLoading}
+            onCreateFirstAgreement={handleNewReceivableAgreement}
+            onConfirmInstallment={handleOpenConfirmInstallment}
+            isInstallmentConfirmable={(installment) =>
+              !isReceivableInstallmentConfirmed({
+                receivedDate: installment.receivedDate,
+                incomeId: installment.incomeId,
+              })
+            }
+            onEditInstallment={handleEditInstallment}
+            onDeleteInstallment={handleDeleteInstallment}
+          />
+        </TabsContent>
+      </Tabs>
 
       <IncomeFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         income={editingIncome}
         onSaved={() => setRefreshKey((k) => k + 1)}
+      />
+
+      <ReceivableFormDialog
+        open={receivableDialogOpen}
+        onOpenChange={setReceivableDialogOpen}
+        receivable={editingReceivable}
+        onSaved={handleReceivableSaved}
+      />
+
+      <ConfirmReceivablePaymentDialog
+        open={confirmDialogOpen}
+        onOpenChange={handleConfirmDialogOpenChange}
+        installment={confirmingInstallment}
+        onConfirmed={handleInstallmentConfirmed}
+      />
+
+      <EditReceivableInstallmentDialog
+        open={editInstallmentOpen}
+        onOpenChange={setEditInstallmentOpen}
+        installment={editingInstallment}
+        onSaved={() => setReceivablesRefreshKey((k) => k + 1)}
+      />
+
+      <DeleteReceivableDialog
+        open={deleteReceivableOpen}
+        onOpenChange={setDeleteReceivableOpen}
+        context={deletingReceivable}
+        onDeleted={() => setReceivablesRefreshKey((k) => k + 1)}
       />
     </div>
   );

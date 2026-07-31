@@ -61,6 +61,16 @@
           "entitySetName": "cr6ca_positions",
           "logicalName": "cr6ca_position",
           "isHidden": false
+        },
+        "fcreceivables": {
+          "entitySetName": "cr6ca_receivables",
+          "logicalName": "cr6ca_receivable",
+          "isHidden": false
+        },
+        "fcreceivableinstallments": {
+          "entitySetName": "cr6ca_receivableinstallments",
+          "logicalName": "cr6ca_receivableinstallment",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

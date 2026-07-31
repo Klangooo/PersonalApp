@@ -13,8 +13,13 @@ export function formatBRL(value: number): string {
 }
 
 export function formatDateBR(date: string | Date): string {
-  const d = typeof date === "string" ? new Date(date) : date;
-  return d.toLocaleDateString("pt-BR");
+  if (typeof date === "string") {
+    // Extract the date-only part to avoid UTC→local timezone shift (e.g. T00:00:00Z → previous day in UTC-3)
+    const datePart = date.includes("T") ? date.slice(0, 10) : date;
+    const [year, month, day] = datePart.split("-").map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString("pt-BR");
+  }
+  return date.toLocaleDateString("pt-BR");
 }
 
 export function monthKey(date: Date): string {
