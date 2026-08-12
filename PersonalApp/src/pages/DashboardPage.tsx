@@ -25,16 +25,17 @@ import {
 import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
 import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
-import type { Cr6ca_budgets } from "@/generated/models/Cr6ca_budgetsModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
 import { Cr6ca_incomesService } from "@/generated/services/Cr6ca_incomesService";
 import { Cr6ca_budgetsService } from "@/generated/services/Cr6ca_budgetsService";
+import { Cr6ca_budgetcategoriesService } from "@/generated/services/Cr6ca_budgetcategoriesService";
 import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
 import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
 import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import { DynamicIcon } from "@/lib/icon";
+import { CANONICAL_BUDGET_NAME, resolveCanonicalBudget } from "@/lib/budget";
 import { cn, formatBRL, formatDateBR, monthKey } from "@/lib/utils";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
@@ -87,21 +88,19 @@ export default function DashboardPage() {
 
   const [expenses6m, setExpenses6m] = useState<Cr6ca_expenses[]>([]);
   const [incomesMonth, setIncomesMonth] = useState<Cr6ca_incomes[]>([]);
-  const [budget, setBudget] = useState<Cr6ca_budgets | null>(null);
+  const [budgetAllowed, setBudgetAllowed] = useState<number | null>(null);
   const [categories, setCategories] = useState<Cr6ca_categories[]>([]);
   const [positions, setPositions] = useState<Cr6ca_positions[]>([]);
   const [goals, setGoals] = useState<Cr6ca_goals[]>([]);
 
   const currentMonthKey = monthKey(new Date());
-  const [currentYear, currentMonthNum] = currentMonthKey.split("-").map(Number);
-
   useEffect(() => {
     async function load() {
       setLoading(true);
 
       const sixMonthsAgoStart = firstDayNMonthsAgo(5);
 
-      const [expRes, incRes, budRes, catRes, posRes, goalRes] = await Promise.all([
+      const [expRes, incRes, budgetAllowedRes, catRes, posRes, goalRes] = await Promise.all([
         Cr6ca_expensesService.getAll({
           filter: `statecode eq 0 and cr6ca_expense_date ge ${sixMonthsAgoStart}`,
           select: [
@@ -117,10 +116,34 @@ export default function DashboardPage() {
           filter: buildIncomeMonthFilter(currentMonthKey),
           select: ["cr6ca_incomeid", "cr6ca_amount", "cr6ca_income_date"],
         }),
-        Cr6ca_budgetsService.getAll({
-          filter: `cr6ca_month eq ${currentMonthNum} and cr6ca_year eq ${currentYear} and statecode eq 0`,
-          select: ["cr6ca_budgetid", "cr6ca_total_allowed"],
-        }),
+        (async (): Promise<number | null> => {
+          const planRes = await Cr6ca_budgetsService.getAll({
+            filter: `statecode eq 0 and cr6ca_name eq '${CANONICAL_BUDGET_NAME}'`,
+            select: ["cr6ca_budgetid", "cr6ca_name", "cr6ca_month", "cr6ca_year"],
+            orderBy: ["modifiedon desc"],
+          });
+          if (!planRes.success) return null;
+
+          const canonical = resolveCanonicalBudget(planRes.data);
+          if (!canonical) return null;
+
+          const bcRes = await Cr6ca_budgetcategoriesService.getAll({
+            filter: `_cr6ca_budget_value eq ${canonical.cr6ca_budgetid} and statecode eq 0`,
+            select: ["cr6ca_allocated_amount", "_cr6ca_category_value"],
+          });
+          if (!bcRes.success) return null;
+
+          const byCategory = new Map<string, number>();
+          for (const row of bcRes.data) {
+            const categoryId = row._cr6ca_category_value;
+            if (!categoryId || byCategory.has(categoryId)) continue;
+            byCategory.set(categoryId, row.cr6ca_allocated_amount ?? 0);
+          }
+
+          let total = 0;
+          for (const value of byCategory.values()) total += value;
+          return total;
+        })(),
         Cr6ca_categoriesService.getAll({
           filter: "statecode eq 0",
           select: ["cr6ca_categoryid", "cr6ca_name", "cr6ca_color", "cr6ca_icon"],
@@ -143,7 +166,7 @@ export default function DashboardPage() {
 
       if (expRes.success) setExpenses6m(expRes.data);
       if (incRes.success) setIncomesMonth(incRes.data);
-      if (budRes.success && budRes.data.length > 0) setBudget(budRes.data[0]);
+      setBudgetAllowed(budgetAllowedRes);
       if (catRes.success) setCategories(catRes.data);
       if (posRes.success) setPositions(posRes.data);
       if (goalRes.success) setGoals(goalRes.data);
@@ -176,9 +199,11 @@ export default function DashboardPage() {
   const saldo = totalIncomesMonth - totalExpensesMonth;
 
   // KPI 2: Orçamento usado
-  const budgetAllowed = budget?.cr6ca_total_allowed ?? 0;
+  const budgetAllowedValue = budgetAllowed ?? 0;
   const budgetPct =
-    budgetAllowed > 0 ? Math.min((totalExpensesMonth / budgetAllowed) * 100, 100) : 0;
+    budgetAllowedValue > 0
+      ? Math.min((totalExpensesMonth / budgetAllowedValue) * 100, 100)
+      : 0;
 
   // KPI 3: Total investido
   const totalInvestido = positions.reduce(
@@ -334,13 +359,13 @@ export default function DashboardPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {budget ? (
+            {budgetAllowed !== null ? (
               <>
                 <p className="text-2xl font-bold">
                   {budgetPct.toFixed(0)}%
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatBRL(totalExpensesMonth)} / {formatBRL(budgetAllowed)}
+                  {formatBRL(totalExpensesMonth)} / {formatBRL(budgetAllowedValue)}
                 </p>
                 <Progress
                   value={budgetPct}

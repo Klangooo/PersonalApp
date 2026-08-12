@@ -16,8 +16,10 @@ export type Cr6ca_budgetcategoriesstatuscode = keyof typeof Cr6ca_budgetcategori
 export interface Cr6ca_budgetcategoriesBase {
   cr6ca_allocated_amount?: number;
   "cr6ca_Budget@odata.bind"?: string;
+  "cr6ca_budget@odata.bind"?: string;
   cr6ca_budgetcategoryid: string;
   "cr6ca_Category@odata.bind"?: string;
+  "cr6ca_category@odata.bind"?: string;
   cr6ca_name?: string;
   importsequencenumber?: number;
   overriddencreatedon?: string;

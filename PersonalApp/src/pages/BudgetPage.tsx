@@ -1,372 +1,735 @@
-import { useEffect, useState } from "react";
-import { Save } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Loader2, PlusCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import type { Cr6ca_budgets } from "@/generated/models/Cr6ca_budgetsModel";
 import type { Cr6ca_budgetcategories } from "@/generated/models/Cr6ca_budgetcategoriesModel";
 import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
+import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import { Cr6ca_budgetsService } from "@/generated/services/Cr6ca_budgetsService";
 import { Cr6ca_budgetcategoriesService } from "@/generated/services/Cr6ca_budgetcategoriesService";
 import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
-import { DynamicIcon } from "@/lib/icon";
-import { formatBRL, monthKey } from "@/lib/utils";
+import {
+  BudgetAddCategoryDialog,
+  type BudgetAddCategoryResult,
+} from "@/components/budget/BudgetAddCategoryDialog";
+import { BudgetPlanGrid } from "@/components/budget/BudgetPlanGrid";
+import { BudgetRemoveCategoryDialog } from "@/components/budget/BudgetRemoveCategoryDialog";
+import { BudgetSummaryStrip } from "@/components/budget/BudgetSummaryStrip";
+import { BudgetUnplannedSummaryCard } from "@/components/budget/BudgetUnplannedSummaryCard";
+import {
+  CANONICAL_BUDGET_NAME,
+  buildBudgetCards,
+  calculateUnplannedTotal,
+  groupSpentByCategory,
+  resolveCanonicalBudget,
+} from "@/lib/budget";
+import { monthKey } from "@/lib/utils";
+
+const BUDGET_SELECT = [
+  "cr6ca_budgetid",
+  "cr6ca_name",
+  "cr6ca_month",
+  "cr6ca_year",
+  "statecode",
+  "cr6ca_total_allowed",
+] as const;
+
+const BUDGET_CATEGORY_SELECT = [
+  "cr6ca_budgetcategoryid",
+  "cr6ca_allocated_amount",
+  "cr6ca_name",
+  "modifiedon",
+  "statecode",
+  "_cr6ca_budget_value",
+  "_cr6ca_category_value",
+] as const;
+
+const CATEGORY_SELECT = [
+  "cr6ca_categoryid",
+  "cr6ca_name",
+  "cr6ca_color",
+  "cr6ca_icon",
+  "cr6ca_type",
+  "statecode",
+] as const;
+
+const EXPENSE_SELECT = [
+  "cr6ca_expenseid",
+  "cr6ca_amount",
+  "_cr6ca_category_value",
+  "cr6ca_expense_date",
+] as const;
+
+function getMonthBounds(selectedMonth: string): { start: string; end: string } {
+  const [year, month] = selectedMonth.split("-").map(Number);
+  const nextMonth = month === 12 ? 1 : month + 1;
+  const nextYear = month === 12 ? year + 1 : year;
+
+  return {
+    start: `${year}-${String(month).padStart(2, "0")}-01T00:00:00Z`,
+    end: `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00Z`,
+  };
+}
+
+function deleteRecordKey<T extends Record<string, string | boolean | null | undefined>>(
+  record: T,
+  key: string
+): T {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next as T;
+}
+
+function filterExpenseCategories(categories: Cr6ca_categories[]): Cr6ca_categories[] {
+  return categories
+    .filter(
+      (category) =>
+        category.statecode === 0 &&
+        (category.cr6ca_type == null || category.cr6ca_type === 100000000)
+    )
+    .sort((a, b) => a.cr6ca_name.localeCompare(b.cr6ca_name, "pt-BR"));
+}
 
 export default function BudgetPage() {
   const [selectedMonth, setSelectedMonth] = useState<string>(monthKey(new Date()));
-  const [refreshKey, setRefreshKey] = useState(0);
 
   const [categories, setCategories] = useState<Cr6ca_categories[]>([]);
-  const [budget, setBudget] = useState<Cr6ca_budgets | null>(null);
+  const [budgetPlan, setBudgetPlan] = useState<Cr6ca_budgets | null>(null);
   const [budgetCategories, setBudgetCategories] = useState<Cr6ca_budgetcategories[]>([]);
+  const [expenses, setExpenses] = useState<Cr6ca_expenses[]>([]);
 
-  const [totalAllowed, setTotalAllowed] = useState<string>("");
-  const [categoryAllocations, setCategoryAllocations] = useState<Record<string, string>>({});
-  const [spentByCategory, setSpentByCategory] = useState<Map<string, number>>(new Map());
-  const [totalSpent, setTotalSpent] = useState<number>(0);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [planLoading, setPlanLoading] = useState(true);
+  const [expensesLoading, setExpensesLoading] = useState(true);
 
-  const [loading, setLoading] = useState<boolean>(true);
-  const [saving, setSaving] = useState<boolean>(false);
-  const [error, setError] = useState<string | null>(null);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [expensesError, setExpensesError] = useState<string | null>(null);
 
-  // Load expense categories once
-  useEffect(() => {
-    async function loadCategories() {
-      const res = await Cr6ca_categoriesService.getAll({
-        filter: "statecode eq 0 and cr6ca_type eq 100000000",
-        select: ["cr6ca_categoryid", "cr6ca_name", "cr6ca_color", "cr6ca_icon"],
-        orderBy: ["cr6ca_name asc"],
-      });
-      if (res.success) setCategories(res.data);
-    }
-    loadCategories();
-  }, []);
+  const [categoriesRefreshKey] = useState(0);
+  const [planRefreshKey, setPlanRefreshKey] = useState(0);
+  const [expenseRefreshKey, setExpenseRefreshKey] = useState(0);
 
-  // Load budget, budget categories and expenses when month or refreshKey changes
+  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const [removeDialogBudgetCategory, setRemoveDialogBudgetCategory] =
+    useState<Cr6ca_budgetcategories | null>(null);
+
+  const [draftAllocations, setDraftAllocations] = useState<Record<string, string>>({});
+  const [allocationErrors, setAllocationErrors] = useState<Record<string, string | null>>({});
+  const [savingCategoryIds, setSavingCategoryIds] = useState<Record<string, boolean>>({});
+  const [pendingFocusBudgetCategoryId, setPendingFocusBudgetCategoryId] = useState<string | null>(
+    null
+  );
+  const [unsavedChangesWarning, setUnsavedChangesWarning] = useState(false);
+  const [creatingPlan, setCreatingPlan] = useState(false);
+  const [syncingPlanCategories, setSyncingPlanCategories] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
 
-    async function load() {
-      setLoading(true);
-      setError(null);
+    async function loadCategories() {
+      setCategoriesLoading(true);
+      setCategoryError(null);
 
-      const [year, monthNum] = selectedMonth.split("-").map(Number);
-
-      // 1. Fetch budget for this month
-      const budgetRes = await Cr6ca_budgetsService.getAll({
-        filter: `cr6ca_month eq ${monthNum} and cr6ca_year eq ${year} and statecode eq 0`,
-        select: [
-          "cr6ca_budgetid",
-          "cr6ca_name",
-          "cr6ca_month",
-          "cr6ca_year",
-          "cr6ca_total_allowed",
-        ],
-      });
-
-      let currentBudget: Cr6ca_budgets | null = null;
-      let currentBudgetCategories: Cr6ca_budgetcategories[] = [];
-
-      if (budgetRes.success && budgetRes.data.length > 0) {
-        currentBudget = budgetRes.data[0];
-
-        // 2. Fetch budget categories
-        const bcRes = await Cr6ca_budgetcategoriesService.getAll({
-          filter: `_cr6ca_budget_value eq ${currentBudget.cr6ca_budgetid} and statecode eq 0`,
-          select: [
-            "cr6ca_budgetcategoryid",
-            "cr6ca_allocated_amount",
-            "_cr6ca_category_value",
-            "_cr6ca_budget_value",
-            "cr6ca_name",
-          ],
+      try {
+        const result = await Cr6ca_categoriesService.getAll({
+          filter: "statecode eq 0 and cr6ca_type eq 100000000",
+          select: [...CATEGORY_SELECT],
+          orderBy: ["cr6ca_name asc"],
         });
-        if (bcRes.success) currentBudgetCategories = bcRes.data;
-      }
 
-      // 3. Fetch expenses for the month to compute spending per category
-      const nextMonthNum = monthNum === 12 ? 1 : monthNum + 1;
-      const nextYearNum = monthNum === 12 ? year + 1 : year;
-      const start = `${year}-${String(monthNum).padStart(2, "0")}-01T00:00:00Z`;
-      const end = `${nextYearNum}-${String(nextMonthNum).padStart(2, "0")}-01T00:00:00Z`;
+        if (cancelled) return;
 
-      const expRes = await Cr6ca_expensesService.getAll({
-        filter: `statecode eq 0 and cr6ca_expense_date ge ${start} and cr6ca_expense_date lt ${end}`,
-        select: ["cr6ca_expenseid", "cr6ca_amount", "_cr6ca_category_value"],
-      });
+        if (!result.success) {
+          setCategoryError(result.error?.message ?? "Erro ao carregar categorias.");
+          setCategoriesLoading(false);
+          return;
+        }
 
-      const spentMap = new Map<string, number>();
-      let spent = 0;
-      if (expRes.success) {
-        for (const exp of expRes.data) {
-          const catId = exp._cr6ca_category_value ?? "";
-          const amt = exp.cr6ca_amount ?? 0;
-          spent += amt;
-          if (catId) spentMap.set(catId, (spentMap.get(catId) ?? 0) + amt);
+        setCategories(result.data);
+      } catch (caught) {
+        if (cancelled) return;
+        setCategoryError(caught instanceof Error ? caught.message : "Erro ao carregar categorias.");
+      } finally {
+        if (!cancelled) {
+          setCategoriesLoading(false);
         }
       }
-
-      if (cancelled) return;
-
-      // Build allocations map from loaded budget categories
-      const allocs: Record<string, string> = {};
-      for (const bc of currentBudgetCategories) {
-        if (bc._cr6ca_category_value) {
-          allocs[bc._cr6ca_category_value] =
-            bc.cr6ca_allocated_amount != null ? String(bc.cr6ca_allocated_amount) : "";
-        }
-      }
-
-      setBudget(currentBudget);
-      setBudgetCategories(currentBudgetCategories);
-      setTotalAllowed(
-        currentBudget?.cr6ca_total_allowed != null
-          ? String(currentBudget.cr6ca_total_allowed)
-          : ""
-      );
-      setCategoryAllocations(allocs);
-      setSpentByCategory(spentMap);
-      setTotalSpent(spent);
-      setLoading(false);
     }
 
-    load();
+    loadCategories();
     return () => {
       cancelled = true;
     };
-  }, [selectedMonth, refreshKey]);
+  }, [categoriesRefreshKey]);
 
-  async function handleSave() {
-    setSaving(true);
-    setError(null);
+  useEffect(() => {
+    let cancelled = false;
 
-    const [year, monthNum] = selectedMonth.split("-").map(Number);
-    const mm = String(monthNum).padStart(2, "0");
-    const yyyy = String(year);
-    const allowed = parseFloat(totalAllowed) || 0;
+    async function loadPlan() {
+      setPlanLoading(true);
+      setPlanError(null);
 
-    // Create or update the budget record
-    let budgetId = budget?.cr6ca_budgetid;
+      try {
+        const planResult = await Cr6ca_budgetsService.getAll({
+          filter: `statecode eq 0 and cr6ca_name eq '${CANONICAL_BUDGET_NAME}'`,
+          select: [...BUDGET_SELECT],
+          orderBy: ["modifiedon desc"],
+        });
 
-    if (!budgetId) {
-      const res = await Cr6ca_budgetsService.create({
-        cr6ca_name: `Orçamento ${mm}/${yyyy}`,
-        cr6ca_month: monthNum,
-        cr6ca_year: year,
-        cr6ca_total_allowed: allowed,
-      } as any);
+        if (cancelled) return;
 
-      if (!res.success) {
-        setError(res.error?.message ?? "Erro ao criar orçamento.");
-        setSaving(false);
-        return;
+        if (!planResult.success) {
+          setPlanError(planResult.error?.message ?? "Erro ao carregar o orçamento padrão.");
+          setPlanLoading(false);
+          return;
+        }
+
+        const canonicalPlan = resolveCanonicalBudget(planResult.data);
+        setBudgetPlan(canonicalPlan);
+
+        if (!canonicalPlan) {
+          setBudgetCategories([]);
+          setPlanLoading(false);
+          return;
+        }
+
+        const categoriesResult = await Cr6ca_budgetcategoriesService.getAll({
+          filter: `_cr6ca_budget_value eq ${canonicalPlan.cr6ca_budgetid}`,
+          select: [...BUDGET_CATEGORY_SELECT],
+          orderBy: ["cr6ca_name asc"],
+        });
+
+        if (cancelled) return;
+
+        if (!categoriesResult.success) {
+          setPlanError(
+            categoriesResult.error?.message ?? "Erro ao carregar categorias do orçamento."
+          );
+          setPlanLoading(false);
+          return;
+        }
+
+        setBudgetCategories(categoriesResult.data);
+      } catch (caught) {
+        if (cancelled) return;
+        setPlanError(
+          caught instanceof Error ? caught.message : "Erro ao carregar o orçamento padrão."
+        );
+      } finally {
+        if (!cancelled) {
+          setPlanLoading(false);
+        }
       }
-      budgetId = res.data.cr6ca_budgetid;
-    } else {
-      const res = await Cr6ca_budgetsService.update(budgetId, {
-        cr6ca_total_allowed: allowed,
-      } as any);
+    }
 
-      if (!res.success) {
-        setError(res.error?.message ?? "Erro ao atualizar orçamento.");
-        setSaving(false);
+    loadPlan();
+    return () => {
+      cancelled = true;
+    };
+  }, [planRefreshKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadExpenses() {
+      setExpensesLoading(true);
+      setExpensesError(null);
+
+      try {
+        const { start, end } = getMonthBounds(selectedMonth);
+
+        const result = await Cr6ca_expensesService.getAll({
+          filter: `statecode eq 0 and cr6ca_expense_date ge ${start} and cr6ca_expense_date lt ${end}`,
+          select: [...EXPENSE_SELECT],
+        });
+
+        if (cancelled) return;
+
+        if (!result.success) {
+          setExpensesError(result.error?.message ?? "Erro ao carregar despesas do mês.");
+          setExpensesLoading(false);
+          return;
+        }
+
+        setExpenses(result.data);
+      } catch (caught) {
+        if (cancelled) return;
+        setExpensesError(
+          caught instanceof Error ? caught.message : "Erro ao carregar despesas do mês."
+        );
+      } finally {
+        if (!cancelled) {
+          setExpensesLoading(false);
+        }
+      }
+    }
+
+    loadExpenses();
+    return () => {
+      cancelled = true;
+    };
+  }, [expenseRefreshKey, selectedMonth]);
+
+  const spentByCategory = useMemo(() => groupSpentByCategory(expenses), [expenses]);
+
+  const normalizedBudgetCategories = useMemo(() => {
+    const byCategoryId = new Map<string, Cr6ca_budgetcategories>();
+    const withoutCategory: Cr6ca_budgetcategories[] = [];
+
+    for (const budgetCategory of budgetCategories) {
+      const categoryId = budgetCategory._cr6ca_category_value;
+      if (!categoryId) {
+        withoutCategory.push(budgetCategory);
+        continue;
+      }
+
+      const current = byCategoryId.get(categoryId);
+      if (!current) {
+        byCategoryId.set(categoryId, budgetCategory);
+        continue;
+      }
+
+      if (current.statecode !== 0 && budgetCategory.statecode === 0) {
+        byCategoryId.set(categoryId, budgetCategory);
+      }
+    }
+
+    return [...byCategoryId.values(), ...withoutCategory];
+  }, [budgetCategories]);
+
+  const budgetCards = useMemo(
+    () => buildBudgetCards(normalizedBudgetCategories, categories, spentByCategory),
+    [normalizedBudgetCategories, categories, spentByCategory]
+  );
+
+  const activeBudgetCards = useMemo(
+    () => budgetCards.filter((card) => !card.isInactive),
+    [budgetCards]
+  );
+
+  const plannedTotal = useMemo(
+    () => activeBudgetCards.reduce((total, card) => total + card.allocated, 0),
+    [activeBudgetCards]
+  );
+
+  const spentTotal = useMemo(
+    () => expenses.reduce((total, expense) => total + (expense.cr6ca_amount ?? 0), 0),
+    [expenses]
+  );
+
+  const unplannedTotal = useMemo(() => {
+    const removedCategoryIds = budgetCards
+      .filter((card) => card.isInactive)
+      .map((card) => card.categoryId);
+    return calculateUnplannedTotal(expenses, removedCategoryIds);
+  }, [budgetCards, expenses]);
+
+  const activePlanCategoryIds = useMemo(
+    () => new Set(activeBudgetCards.map((card) => card.categoryId)),
+    [activeBudgetCards]
+  );
+
+  const availableCategories = useMemo(
+    () =>
+      filterExpenseCategories(categories).filter(
+        (category) => !activePlanCategoryIds.has(category.cr6ca_categoryid)
+      ),
+    [activePlanCategoryIds, categories]
+  );
+
+  const hasDirtyAllocations = Object.keys(draftAllocations).length > 0;
+
+  useEffect(() => {
+    if (!hasDirtyAllocations) {
+      setUnsavedChangesWarning(false);
+    }
+  }, [hasDirtyAllocations]);
+
+  useEffect(() => {
+    const validBudgetCategoryIds = new Set(budgetCards.map((card) => card.budgetCategoryId));
+
+    setDraftAllocations((current) => {
+      const nextEntries = Object.entries(current).filter(([budgetCategoryId]) =>
+        validBudgetCategoryIds.has(budgetCategoryId)
+      );
+      if (nextEntries.length === Object.keys(current).length) {
+        return current;
+      }
+      return Object.fromEntries(nextEntries);
+    });
+
+    setAllocationErrors((current) => {
+      const nextEntries = Object.entries(current).filter(([budgetCategoryId]) =>
+        validBudgetCategoryIds.has(budgetCategoryId)
+      );
+      if (nextEntries.length === Object.keys(current).length) {
+        return current;
+      }
+      return Object.fromEntries(nextEntries);
+    });
+
+    setSavingCategoryIds((current) => {
+      const nextEntries = Object.entries(current).filter(([budgetCategoryId]) =>
+        validBudgetCategoryIds.has(budgetCategoryId)
+      );
+      if (nextEntries.length === Object.keys(current).length) {
+        return current;
+      }
+      return Object.fromEntries(nextEntries);
+    });
+  }, [budgetCards]);
+
+  const ensureCanonicalBudgetPlan = useCallback(async (): Promise<Cr6ca_budgets | null> => {
+    if (budgetPlan) {
+      return budgetPlan;
+    }
+
+    if (creatingPlan) {
+      return null;
+    }
+
+    setCreatingPlan(true);
+    setPlanError(null);
+
+    try {
+      const result = await Cr6ca_budgetsService.create({
+        cr6ca_name: CANONICAL_BUDGET_NAME,
+        statecode: 0,
+        statuscode: 1,
+      } as Parameters<typeof Cr6ca_budgetsService.create>[0]);
+
+      if (!result.success) {
+        setPlanError(result.error?.message ?? "Erro ao criar o orçamento padrão.");
+        return null;
+      }
+
+      const createdPlan = result.data as Cr6ca_budgets;
+      setBudgetPlan(createdPlan);
+      setPlanRefreshKey((current) => current + 1);
+      return createdPlan;
+    } catch (caught) {
+      setPlanError(caught instanceof Error ? caught.message : "Erro ao criar o orçamento padrão.");
+      return null;
+    } finally {
+      setCreatingPlan(false);
+    }
+  }, [budgetPlan, creatingPlan]);
+
+  const ensureAllCategoriesInPlan = useCallback(async () => {
+    if (syncingPlanCategories || categoriesLoading || planLoading || categoryError || planError) {
+      return;
+    }
+
+    const expenseCategories = filterExpenseCategories(categories);
+    if (expenseCategories.length === 0) {
+      return;
+    }
+
+    let plan = budgetPlan;
+    if (!plan) {
+      plan = await ensureCanonicalBudgetPlan();
+      if (!plan) {
         return;
       }
     }
 
-    // Upsert budget categories for each category with allocation > 0
-    const existingMap = new Map(
-      budgetCategories.map((bc) => [bc._cr6ca_category_value ?? "", bc])
+    const budgetCategoryByCategoryId = new Map(
+      normalizedBudgetCategories
+        .filter((budgetCategory) => budgetCategory._cr6ca_category_value != null)
+        .map((budgetCategory) => [budgetCategory._cr6ca_category_value as string, budgetCategory])
     );
 
-    for (const cat of categories) {
-      const catId = cat.cr6ca_categoryid;
-      const alloc = parseFloat(categoryAllocations[catId] ?? "") || 0;
-      if (alloc <= 0) continue;
+    const categoriesToCreate = expenseCategories.filter(
+      (category) => !budgetCategoryByCategoryId.has(category.cr6ca_categoryid)
+    );
+    if (categoriesToCreate.length === 0) {
+      return;
+    }
 
-      const existing = existingMap.get(catId);
-      if (existing) {
-        await Cr6ca_budgetcategoriesService.update(existing.cr6ca_budgetcategoryid, {
-          cr6ca_allocated_amount: alloc,
-        } as any);
-      } else {
-        await Cr6ca_budgetcategoriesService.create({
-          cr6ca_name: `${cat.cr6ca_name} ${mm}/${yyyy}`,
-          cr6ca_allocated_amount: alloc,
-          "cr6ca_Budget@odata.bind": `/cr6ca_budgets(${budgetId})`,
-          "cr6ca_Category@odata.bind": `/cr6ca_categories(${catId})`,
-        } as any);
+    setSyncingPlanCategories(true);
+    setPlanError(null);
+
+    try {
+      for (const category of categoriesToCreate) {
+        const createResult = await Cr6ca_budgetcategoriesService.create({
+          cr6ca_allocated_amount: 0,
+          cr6ca_name: category.cr6ca_name,
+          statecode: 0,
+          statuscode: 1,
+          "cr6ca_budget@odata.bind": `/cr6ca_budgets(${plan.cr6ca_budgetid})`,
+          "cr6ca_category@odata.bind": `/cr6ca_categories(${category.cr6ca_categoryid})`,
+        } as Parameters<typeof Cr6ca_budgetcategoriesService.create>[0]);
+
+        if (!createResult.success) {
+          setPlanError(
+            createResult.error?.message ??
+              `Erro ao incluir categoria ${category.cr6ca_name} no orçamento.`
+          );
+          return;
+        }
+      }
+
+      setPlanRefreshKey((current) => current + 1);
+    } catch (caught) {
+      setPlanError(
+        caught instanceof Error
+          ? caught.message
+          : "Erro ao sincronizar categorias no orçamento padrão."
+      );
+    } finally {
+      setSyncingPlanCategories(false);
+    }
+  }, [
+    syncingPlanCategories,
+    categoriesLoading,
+    planLoading,
+    categoryError,
+    planError,
+    categories,
+    budgetPlan,
+    normalizedBudgetCategories,
+    ensureCanonicalBudgetPlan,
+  ]);
+
+  useEffect(() => {
+    void ensureAllCategoriesInPlan();
+  }, [ensureAllCategoriesInPlan]);
+
+  function handleMonthChange(value: string) {
+    if (hasDirtyAllocations) {
+      setUnsavedChangesWarning(true);
+      return;
+    }
+
+    setUnsavedChangesWarning(false);
+    setSelectedMonth(value);
+  }
+
+  function handleAllocationChange(cardId: string, value: string) {
+    setDraftAllocations((current) => ({ ...current, [cardId]: value }));
+    setAllocationErrors((current) => deleteRecordKey(current, cardId));
+  }
+
+  function handleAllocationFocus(cardId: string) {
+    if (pendingFocusBudgetCategoryId === cardId) {
+      setPendingFocusBudgetCategoryId(null);
+    }
+  }
+
+  async function handleAllocationBlur(card: (typeof budgetCards)[number], allocation: number) {
+    if (allocation === card.allocated) {
+      setDraftAllocations((current) => deleteRecordKey(current, card.budgetCategoryId));
+      return;
+    }
+
+    setSavingCategoryIds((current) => ({ ...current, [card.budgetCategoryId]: true }));
+    setAllocationErrors((current) => deleteRecordKey(current, card.budgetCategoryId));
+
+    try {
+      const result = await Cr6ca_budgetcategoriesService.update(card.budgetCategoryId, {
+        cr6ca_allocated_amount: allocation,
+      } as Parameters<typeof Cr6ca_budgetcategoriesService.update>[1]);
+
+      if (!result.success) {
+        setAllocationErrors((current) => ({
+          ...current,
+          [card.budgetCategoryId]: result.error?.message ?? "Erro ao salvar a alocação.",
+        }));
+        return;
+      }
+
+      setDraftAllocations((current) => deleteRecordKey(current, card.budgetCategoryId));
+      setPlanRefreshKey((current) => current + 1);
+    } catch (caught) {
+      setAllocationErrors((current) => ({
+        ...current,
+        [card.budgetCategoryId]:
+          caught instanceof Error ? caught.message : "Erro ao salvar a alocação.",
+      }));
+    } finally {
+      setSavingCategoryIds((current) => deleteRecordKey(current, card.budgetCategoryId));
+    }
+  }
+
+  function handleRemoveCategory(cardId: string) {
+    const budgetCategory = budgetCategories.find(
+      (item) => item.cr6ca_budgetcategoryid === cardId
+    );
+    if (budgetCategory) {
+      setRemoveDialogBudgetCategory(budgetCategory);
+    }
+  }
+
+  function handleRemovedCategory() {
+    setPlanRefreshKey((current) => current + 1);
+  }
+
+  function handleAddedCategory(result: BudgetAddCategoryResult) {
+    setPendingFocusBudgetCategoryId(result.budgetCategoryId);
+    setPlanRefreshKey((current) => current + 1);
+  }
+
+  async function handleOpenAddCategoryDialog() {
+    if (!budgetPlan) {
+      const createdPlan = await ensureCanonicalBudgetPlan();
+      if (!createdPlan) {
+        return;
       }
     }
 
-    setSaving(false);
-    setRefreshKey((k) => k + 1);
+    setAddDialogOpen(true);
   }
 
-  const allowed = parseFloat(totalAllowed) || 0;
-  const remaining = allowed - totalSpent;
-  const overallPct = allowed > 0 ? Math.min((totalSpent / allowed) * 100, 100) : 0;
+  const summaryRemaining = plannedTotal - spentTotal;
+  const canAddCategory =
+    !categoriesLoading &&
+    !planLoading &&
+    !creatingPlan &&
+    !syncingPlanCategories &&
+    availableCategories.length > 0 &&
+    !categoryError;
+
+  const showEmptyState = !planLoading && budgetCards.length === 0;
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Orçamento Mensal</h1>
-        <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold">Orçamento</h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
           <Input
             type="month"
             value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
+            onChange={(event) => handleMonthChange(event.currentTarget.value)}
             className="w-44"
           />
-          <Button onClick={handleSave} disabled={saving || loading}>
-            <Save className="mr-2 h-4 w-4" />
-            {saving ? "Salvando…" : "Salvar orçamento"}
+
+          <Button onClick={handleOpenAddCategoryDialog} disabled={!canAddCategory}>
+            {creatingPlan ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <PlusCircle className="mr-2 h-4 w-4" />
+            )}
+            Adicionar categoria
           </Button>
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-500">{error}</p>}
+      {unsavedChangesWarning && hasDirtyAllocations ? (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Alterações não salvas. Salve o campo em edição antes de trocar o mês.
+        </div>
+      ) : null}
 
-      {/* Overview card */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Visão Geral</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
-            {/* Total permitido — editable */}
-            <div className="space-y-1">
-              <Label htmlFor="total-allowed" className="text-sm text-muted-foreground">
-                Total permitido
-              </Label>
-              <Input
-                id="total-allowed"
-                type="number"
-                min="0"
-                step="0.01"
-                value={totalAllowed}
-                onChange={(e) => setTotalAllowed(e.target.value)}
-                placeholder="0,00"
-                className="text-lg font-semibold"
-              />
-            </div>
-
-            {/* Total gasto */}
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground">Total gasto no mês</p>
-              <p className="text-2xl font-bold">{formatBRL(totalSpent)}</p>
-            </div>
-
-            {/* Restante */}
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground">Restante</p>
-              <p
-                className={`text-2xl font-bold ${remaining < 0 ? "text-red-500" : "text-green-600"}`}
-              >
-                {formatBRL(remaining)}
-              </p>
-            </div>
+      {planError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{planError}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => setPlanRefreshKey((k) => k + 1)}>
+              Tentar novamente
+            </Button>
           </div>
+        </div>
+      ) : null}
 
-          {/* Overall progress bar */}
-          <div className="space-y-1">
-            <div className="flex justify-between text-sm text-muted-foreground">
-              <span>{formatBRL(totalSpent)} gastos</span>
-              <span>{Math.round(overallPct)}%</span>
-            </div>
-            <Progress value={overallPct} />
+      {expensesError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{expensesError}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setExpenseRefreshKey((k) => k + 1)}
+            >
+              Recarregar mês
+            </Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      ) : null}
 
-      {/* Category allocation card */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Alocação por Categoria</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <p className="py-8 text-center text-muted-foreground">Carregando…</p>
-          ) : categories.length === 0 ? (
-            <p className="py-8 text-center text-muted-foreground">
-              Nenhuma categoria de despesa encontrada.
+      {categoryError ? (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {categoryError}
+        </div>
+      ) : null}
+
+      {expensesLoading ? (
+        <p className="text-xs text-muted-foreground">Atualizando despesas do mês...</p>
+      ) : null}
+
+      {syncingPlanCategories ? (
+        <p className="text-xs text-muted-foreground">
+          Sincronizando categorias no plano padrão...
+        </p>
+      ) : null}
+
+      <BudgetSummaryStrip planned={plannedTotal} spent={spentTotal} remaining={summaryRemaining} />
+
+      {planLoading && budgetCards.length === 0 ? (
+        <Card>
+          <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Carregando plano de orçamento...
+          </CardContent>
+        </Card>
+      ) : showEmptyState ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{budgetPlan ? "Plano sem categorias" : "Nenhum plano cadastrado"}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {budgetPlan
+                ? "Adicione a primeira categoria ao plano para começar."
+                : "O plano padrão ainda não existe. Adicione a primeira categoria para criá-lo."}
             </p>
-          ) : (
-            <div className="space-y-3">
-              {categories.map((cat) => {
-                const catId = cat.cr6ca_categoryid;
-                const allocStr = categoryAllocations[catId] ?? "";
-                const allocAmount = parseFloat(allocStr) || 0;
-                const spent = spentByCategory.get(catId) ?? 0;
-                const pct = allocAmount > 0 ? Math.min((spent / allocAmount) * 100, 100) : 0;
-                const pctDisplay = allocAmount > 0 ? Math.round((spent / allocAmount) * 100) : 0;
+            <Button onClick={handleOpenAddCategoryDialog} disabled={!canAddCategory}>
+              Adicionar categoria
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <BudgetPlanGrid
+          cards={budgetCards}
+          allocationValues={draftAllocations}
+          autoFocusBudgetCategoryId={pendingFocusBudgetCategoryId}
+          errorByBudgetCategoryId={allocationErrors}
+          savingByBudgetCategoryId={savingCategoryIds}
+          onAllocationChange={(card, value) => handleAllocationChange(card.budgetCategoryId, value)}
+          onAllocationFocus={(card) => handleAllocationFocus(card.budgetCategoryId)}
+          onEdit={handleAllocationBlur}
+          onRemove={(card) => handleRemoveCategory(card.budgetCategoryId)}
+        />
+      )}
 
-                return (
-                  <div key={catId} className="space-y-2 rounded-lg border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      {/* Category badge */}
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
-                          style={{ backgroundColor: cat.cr6ca_color ?? "#6b7280" }}
-                        >
-                          <DynamicIcon name={cat.cr6ca_icon} className="h-4 w-4 text-white" />
-                        </span>
-                        <span className="font-medium">{cat.cr6ca_name}</span>
-                      </div>
+      <BudgetUnplannedSummaryCard amount={unplannedTotal} />
 
-                      {/* Right: allocation input + spent + badge */}
-                      <div className="flex flex-wrap items-center gap-3">
-                        <div className="flex items-center gap-2">
-                          <Label className="text-sm text-muted-foreground whitespace-nowrap">
-                            Alocado
-                          </Label>
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={allocStr}
-                            onChange={(e) =>
-                              setCategoryAllocations((prev) => ({
-                                ...prev,
-                                [catId]: e.target.value,
-                              }))
-                            }
-                            placeholder="0,00"
-                            className="w-32"
-                          />
-                        </div>
-                        <span className="text-sm text-muted-foreground whitespace-nowrap">
-                          Gasto: {formatBRL(spent)}
-                        </span>
-                        <Badge
-                          variant={
-                            pctDisplay >= 100
-                              ? "destructive"
-                              : pctDisplay >= 80
-                                ? "default"
-                                : "secondary"
-                          }
-                        >
-                          {pctDisplay}%
-                        </Badge>
-                      </div>
-                    </div>
+      <BudgetAddCategoryDialog
+        open={addDialogOpen}
+        onOpenChange={setAddDialogOpen}
+        budgetPlanId={budgetPlan?.cr6ca_budgetid ?? null}
+        availableCategories={availableCategories}
+        onAdded={handleAddedCategory}
+      />
 
-                    {/* Progress bar */}
-                    <Progress value={pct} />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <BudgetRemoveCategoryDialog
+        open={removeDialogBudgetCategory != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRemoveDialogBudgetCategory(null);
+          }
+        }}
+        budgetCategory={removeDialogBudgetCategory}
+        onRemoved={handleRemovedCategory}
+      />
     </div>
   );
 }

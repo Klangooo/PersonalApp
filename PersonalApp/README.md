@@ -73,3 +73,28 @@ export default defineConfig([
   },
 ])
 ```
+
+## Deploy (Power Apps)
+
+1. Build:
+
+```powershell
+npm run build
+```
+
+2. Deploy:
+
+```powershell
+npx power-apps push
+```
+
+### Workaround de certificado TLS (quando ocorrer `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`)
+
+Quando o `power-apps push` falhar com erro de certificado local, usar o workaround abaixo no mesmo terminal/sessão:
+
+```powershell
+$env:NODE_TLS_REJECT_UNAUTHORIZED='0'
+npx power-apps push
+```
+
+> Observação: esse workaround desabilita validação TLS nessa execução e deve ser usado apenas quando o erro de certificado bloquear o deploy.
