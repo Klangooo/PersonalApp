@@ -95,5 +95,41 @@
         }
       ]
     }
+  },
+  "cr6ca_alloc_category": {
+    "entitySetName": "cr6ca_alloc_categories",
+    "primaryId": "cr6ca_alloc_categoryid",
+    "primaryName": "cr6ca_name",
+    "columns": {
+      "cr6ca_name": { "type": "string", "required": true, "maxLength": 100, "primaryName": true },
+      "cr6ca_color": { "type": "string", "required": false, "maxLength": 7 },
+      "cr6ca_target_pct": { "type": "decimal", "required": false }
+    }
+  },
+  "cr6ca_rf_contribution": {
+    "entitySetName": "cr6ca_rf_contributions",
+    "primaryId": "cr6ca_rf_contributionid",
+    "primaryName": "cr6ca_name",
+    "columns": {
+      "cr6ca_name": { "type": "string", "required": true, "maxLength": 100, "primaryName": true },
+      "cr6ca_principal": { "type": "money", "required": true },
+      "cr6ca_contribution_date": { "type": "datetime", "required": true, "format": "date-only", "behavior": "user-local" },
+      "cr6ca_current_value": { "type": "money", "required": false },
+      "cr6ca_last_calc_date": { "type": "datetime", "required": false, "format": "date-time", "behavior": "utc" }
+    },
+    "relationships": [
+      {
+        "schemaName": "Cr6ca_Asset_RfContribution",
+        "type": "one-to-many",
+        "referencedEntity": "cr6ca_assets",
+        "referencingEntity": "cr6ca_rf_contribution",
+        "lookup": {
+          "logicalName": "cr6ca_assetid",
+          "schemaName": "Cr6ca_AssetId",
+          "displayName": "Asset",
+          "required": true
+        }
+      }
+    ]
   }
 }

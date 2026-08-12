@@ -5,6 +5,7 @@
 
 // Models
 export * as CommonModels from './models/CommonModels';
+export * as Cr6ca_alloc_categoriesModel from './models/Cr6ca_alloc_categoriesModel';
 export * as Cr6ca_appsettingsModel from './models/Cr6ca_appsettingsModel';
 export * as Cr6ca_assetsModel from './models/Cr6ca_assetsModel';
 export * as Cr6ca_budgetcategoriesModel from './models/Cr6ca_budgetcategoriesModel';
@@ -17,8 +18,10 @@ export * as Cr6ca_incomesModel from './models/Cr6ca_incomesModel';
 export * as Cr6ca_positionsModel from './models/Cr6ca_positionsModel';
 export * as Cr6ca_receivableinstallmentsModel from './models/Cr6ca_receivableinstallmentsModel';
 export * as Cr6ca_receivablesModel from './models/Cr6ca_receivablesModel';
+export * as Cr6ca_rf_contributionsModel from './models/Cr6ca_rf_contributionsModel';
 
 // Services
+export * from './services/Cr6ca_alloc_categoriesService';
 export * from './services/Cr6ca_appsettingsService';
 export * from './services/Cr6ca_assetsService';
 export * from './services/Cr6ca_budgetcategoriesService';
@@ -31,3 +34,4 @@ export * from './services/Cr6ca_incomesService';
 export * from './services/Cr6ca_positionsService';
 export * from './services/Cr6ca_receivableinstallmentsService';
 export * from './services/Cr6ca_receivablesService';
+export * from './services/Cr6ca_rf_contributionsService';

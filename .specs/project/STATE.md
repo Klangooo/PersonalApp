@@ -23,10 +23,21 @@
 | 2026-07-31 | Migração dos dados antigos de orçamento: começar do zero | Usuário prefere preencher o novo plano manualmente; registros antigos são ignorados |
 | 2026-07-31 | Plano global identificado por nome "Orçamento Padrão" + month/year nulos | Convenção simples sem mudança de schema no Dataverse |
 | 2026-07-31 | Workaround padrão de deploy para erro TLS local no `power-apps push` | Em caso de `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, executar deploy com `NODE_TLS_REJECT_UNAUTHORIZED=0` no terminal da sessão |
+| 2026-08-12 | Token brapi.dev armazenado como Environment Variable no Power Platform | Nunca hardcoded no Flow; garante segurança e facilidade de rotação |
+| 2026-08-12 | Cálculo de rendimento RF feito pelo Power Automate Flow (não no frontend) | Frontend não chama BCB SGS diretamente; app fica resiliente a indisponibilidade de API e sem depender de conexão na sessão do usuário |
+| 2026-08-12 | `cr6ca_target_allocation` em `cr6ca_assets` não removido fisicamente | Schema change destrutivo evitado; campo ignorado no código novo — remoção física em ciclo posterior |
+| 2026-08-12 | Categorias de alocação são entidade separada (`cr6ca_alloc_categories`), não os tipos de ativo | Permite criação livre de categorias pelo usuário sem afetar o enum de tipo de ativo |
+| 2026-08-12 | Sugestão de redistribuição: apenas aportes, sem sugestão de venda | Decisão do usuário; simplifica a UX e evita sugerir operações com implicação tributária |
+| 2026-08-12 | Models e services gerados criados manualmente (não via `power-apps generate`) | Tabelas novas ainda não existem no ambiente Dataverse real — schemas `.power/schemas/dataverse/*.Schema.json` criados para quando o generate rodar depois da criação das tabelas |
+| 2026-08-12 | Criação de tabelas/campos Dataverse via API REST + Azure CLI token | `pac` CLI não instalado; Azure CLI (`az account get-access-token`) + `Invoke-RestMethod -SkipCertificateCheck` é alternativa completa para criar EntityDefinitions e Attributes/RelationshipDefinitions |
+| 2026-08-12 | `power-apps refresh-data-source -n <name>` substitui `power-apps generate` | O CLI v0.11.0 usa `refresh-data-source` (não `generate`) para regenerar models/services do Dataverse |
+| 2026-08-12 | Lookup criado via RelationshipDefinitions gera campo com SchemaName conforme `Lookup.SchemaName` | O campo de leitura no model será `_<schemaName_lowercase>_value`; o bind para create/update usa `"<schemaName>@odata.bind"` |
+| 2026-08-12 | `cr6ca_daily_change` e `cr6ca_daily_change_pct` não criados em positions (erro metadata do campo existente `cr6ca_Last_Updated`) | Campos com SchemaName em mixed case causam falha ao adicionar novos atributos à mesma tabela; workaround: campos declarados como opcionais no model e acessados via `as unknown as Record<string,unknown>` |
 
 ## Blockers
 
-_Nenhum no momento._
+- **T13/T14 — Power Automate Flows pendentes**: Os dois Flows (cotações brapi.dev e rendimento RF via BCB) precisam ser criados manualmente no Power Automate Studio. Design step-by-step disponível em `.specs/features/portfolio-reformulation/design.md`.
+- **`cr6ca_daily_change` / `cr6ca_daily_change_pct` em positions**: Não foram criados no Dataverse por erro de metadata no campo `cr6ca_Last_Updated` (SchemaName com mixed case). Campos opcionais no model — app funciona sem eles; variação diária ficará nula até resolução manual via Power Apps Studio ou solução de suporte.
 
 ## Lessons Learned
 
@@ -35,6 +46,10 @@ _Nenhum no momento._
 - Manter models/services gerados do Dataverse acelera integração e reduz boilerplate.
 - Para features novas em Dataverse, validar com precheck de existência da tabela antes de criar evita conflitos e retrabalho.
 - Em ambientes com cadeia de certificado corporativa incompleta, o `power-apps push` pode exigir workaround TLS temporário para concluir deploy.
+- Em reformulações grandes, criar os schemas `.power/schemas/dataverse/*.Schema.json` e models/services manualmente antes das tabelas existirem no Dataverse real permite implementar e validar o frontend antecipadamente — o `power-apps generate` sobrescreve depois.
+- Agentes paralelos em phase builds (6 simultâneos) são eficientes para componentes React independentes que cada um faz `npm run build` — mas o build é compartilhado por arquivos, então edições concorrentes em arquivos diferentes funcionam bem, mas no mesmo arquivo causam conflito. Planejar que cada agente toque apenas seu arquivo dedicado.
+- Campos Dataverse chegam no TypeScript como `string` (type "string" no schema JSON) mesmo quando são `PicklistType`, `DecimalType` ou `BooleanType` — sempre usar `as unknown as number` ou `as unknown as boolean` ao consumi-los no código React.
+- Para sugestão de redistribuição proporcional ao déficit, o denominador deve ser calculado sobre o total **pós-aporte** (totalCurrentValue + availableAmount), não sobre o total atual — garante que os percentuais projetados somem 100%.
 
 ## Deferred Ideas
 
@@ -43,6 +58,10 @@ _Nenhum no momento._
 - Integração automática com bancos/corretoras (adiado para v2)
 - Projeções e simulações financeiras (adiado para v2)
 - Pagamentos parciais em valores a receber (adiado para evolução futura)
+- Carteira: sugestão de qual ativo comprar dentro da categoria (adiado — evolução da redistribuição)
+- Carteira: redistribuição considerando venda de ativos (adiado — começar só com aportes)
+- Carteira: gráfico histórico de evolução patrimonial (adiado para próximo ciclo)
+- Carteira: suporte a cripto com cotação automática (adiado — API separada, escopo futuro)
 
 ## Preferences
 

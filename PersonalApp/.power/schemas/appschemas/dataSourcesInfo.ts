@@ -5,6 +5,13 @@
  */
 
 export const dataSourcesInfo = {
+  "cr6ca_alloc_categories": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_alloc_categoryid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "cr6ca_appsettings": {
     "tableId": "",
     "version": "",
@@ -75,6 +82,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "cr6ca_receivableinstallments": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_receivableinstallmentid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "cr6ca_receivables": {
     "tableId": "",
     "version": "",
@@ -82,10 +96,10 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
-  "cr6ca_receivableinstallments": {
+  "cr6ca_rf_contributions": {
     "tableId": "",
     "version": "",
-    "primaryKey": "cr6ca_receivableinstallmentid",
+    "primaryKey": "cr6ca_rf_contributionid",
     "dataSourceType": "Dataverse",
     "apis": {}
   }

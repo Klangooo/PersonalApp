@@ -71,6 +71,16 @@
           "entitySetName": "cr6ca_receivableinstallments",
           "logicalName": "cr6ca_receivableinstallment",
           "isHidden": false
+        },
+        "fcalloccategories": {
+          "entitySetName": "cr6ca_alloc_categories",
+          "logicalName": "cr6ca_alloc_category",
+          "isHidden": false
+        },
+        "fcrfcontributions": {
+          "entitySetName": "cr6ca_rf_contributions",
+          "logicalName": "cr6ca_rf_contribution",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

@@ -10,6 +10,22 @@
       "x-ms-dataverse-primary-id": "cr6ca_assetid",
       "x-ms-dataverse-primary-name": "cr6ca_name",
       "properties": {
+        "cr6ca_alloc_categoryid": {
+          "type": "string",
+          "title": "Alloc Category",
+          "x-ms-dataverse-attribute": "cr6ca_alloc_categoryid",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "cr6ca_alloc_categoryid"
+        },
+        "cr6ca_alloc_categoryidname": {
+          "type": "string",
+          "title": "cr6ca_alloc_categoryidname",
+          "x-ms-dataverse-attribute": "cr6ca_alloc_categoryidname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "cr6ca_alloc_categoryidName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
         "cr6ca_assetid": {
           "type": "string",
           "title": "FC Asset",
@@ -28,6 +44,121 @@
           "x-ms-schema-name": "cr6ca_name",
           "x-ms-dataverse-primary-name": true,
           "maxLength": 100
+        },
+        "cr6ca_price_fetch_error": {
+          "type": "string",
+          "title": "Price Fetch Error",
+          "x-ms-dataverse-attribute": "cr6ca_price_fetch_error",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "cr6ca_price_fetch_error",
+          "enum": [
+            "False",
+            "True"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "457bc0d2-9796-f111-8076-7c1e524f39f6",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Price Fetch Error",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "cr6ca_price_fetch_errorname": {
+          "type": "string",
+          "title": "cr6ca_price_fetch_errorname",
+          "x-ms-dataverse-attribute": "cr6ca_price_fetch_errorname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "cr6ca_price_fetch_errorName",
+          "x-ms-read-only": true
+        },
+        "cr6ca_rf_indexer": {
+          "type": "string",
+          "title": "RF Indexer",
+          "x-ms-dataverse-attribute": "cr6ca_rf_indexer",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "cr6ca_rf_indexer",
+          "enum": [
+            "CDI",
+            "SELIC",
+            "IPCA",
+            "TaxaFixa"
+          ],
+          "x-ms-enum-values": [
+            200,
+            201,
+            202,
+            203
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "cc9e8cc9-9796-f111-8076-7c1e524f39f6",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "RF Indexer",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "cr6ca_rf_indexername": {
+          "type": "string",
+          "title": "cr6ca_rf_indexername",
+          "x-ms-dataverse-attribute": "cr6ca_rf_indexername",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "cr6ca_rf_indexerName",
+          "x-ms-read-only": true
+        },
+        "cr6ca_rf_rate": {
+          "type": "string",
+          "title": "RF Rate",
+          "x-ms-dataverse-attribute": "cr6ca_rf_rate",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "cr6ca_rf_rate"
+        },
+        "cr6ca_rf_subtype": {
+          "type": "string",
+          "title": "RF Subtype",
+          "x-ms-dataverse-attribute": "cr6ca_rf_subtype",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "cr6ca_rf_subtype",
+          "enum": [
+            "Caixinha",
+            "TesouroDireto",
+            "CDB",
+            "LCI",
+            "LCA"
+          ],
+          "x-ms-enum-values": [
+            100,
+            101,
+            102,
+            103,
+            104
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "3ee9afbe-9796-f111-8076-7c1e524f39f6",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "RF Subtype",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "cr6ca_rf_subtypename": {
+          "type": "string",
+          "title": "cr6ca_rf_subtypename",
+          "x-ms-dataverse-attribute": "cr6ca_rf_subtypename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "cr6ca_rf_subtypeName",
+          "x-ms-read-only": true
         },
         "cr6ca_target_allocation": {
           "type": "string",

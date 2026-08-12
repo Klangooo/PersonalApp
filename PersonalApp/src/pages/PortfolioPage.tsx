@@ -1,496 +1,269 @@
 import { useEffect, useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
-import { Doughnut } from "react-chartjs-2";
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { Cr6ca_alloc_categories } from "@/generated/models/Cr6ca_alloc_categoriesModel";
 import type { Cr6ca_assets } from "@/generated/models/Cr6ca_assetsModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
+import type { Cr6ca_rf_contributions } from "@/generated/models/Cr6ca_rf_contributionsModel";
+import { Cr6ca_alloc_categoriesService } from "@/generated/services/Cr6ca_alloc_categoriesService";
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
 import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
+import { Cr6ca_rf_contributionsService } from "@/generated/services/Cr6ca_rf_contributionsService";
 import { AssetFormDialog } from "@/components/portfolio/AssetFormDialog";
-import { PositionFormDialog } from "@/components/portfolio/PositionFormDialog";
-import { assetTypeColor, assetTypeLabel } from "@/lib/portfolio-helpers";
-import { formatBRL, formatDateBR } from "@/lib/utils";
+import { RfContributionFormDialog } from "@/components/portfolio/RfContributionFormDialog";
+import { AllocCategoryFormDialog } from "@/components/portfolio/AllocCategoryFormDialog";
+import { PortfolioKPIs } from "@/components/portfolio/PortfolioKPIs";
+import { AllocationCard } from "@/components/portfolio/AllocationCard";
+import { CategoryAssetList } from "@/components/portfolio/CategoryAssetList";
+import { RedistributionModal } from "@/components/portfolio/RedistributionModal";
+import {
+  AssetType,
+  calcRfAssetSummary,
+  calcCategoryAllocations,
+  isStalePrice,
+  type AssetRow,
+  type CategoryAllocation,
+} from "@/lib/portfolio-helpers";
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
 const ASSET_SELECT = [
-  "cr6ca_assetid",
-  "cr6ca_ticker",
-  "cr6ca_name",
-  "cr6ca_type",
-  "cr6ca_target_allocation",
+  "cr6ca_assetid", "cr6ca_ticker", "cr6ca_name", "cr6ca_type",
+  "cr6ca_rf_subtype", "cr6ca_rf_indexer", "cr6ca_rf_rate",
+  "cr6ca_price_fetch_error", "_cr6ca_alloc_category_value",
 ];
 
 const POSITION_SELECT = [
-  "cr6ca_positionid",
-  "cr6ca_name",
-  "cr6ca_quantity",
-  "cr6ca_average_price",
-  "cr6ca_current_price",
-  "cr6ca_last_updated",
-  "cr6ca_notes",
+  "cr6ca_positionid", "cr6ca_name", "cr6ca_quantity",
+  "cr6ca_average_price", "cr6ca_current_price",
+  "cr6ca_daily_change", "cr6ca_daily_change_pct",
+  "cr6ca_last_updated", "_cr6ca_asset_value",
+];
+
+const RF_CONTRIB_SELECT = [
+  "cr6ca_rf_contributionid", "cr6ca_name", "cr6ca_principal",
+  "cr6ca_contribution_date", "cr6ca_current_value", "cr6ca_last_calc_date",
   "_cr6ca_asset_value",
+];
+
+const CATEGORY_SELECT = [
+  "cr6ca_alloc_categoryid", "cr6ca_name", "cr6ca_color", "cr6ca_target_pct",
 ];
 
 export default function PortfolioPage() {
   const [assets, setAssets] = useState<Cr6ca_assets[]>([]);
   const [positions, setPositions] = useState<Cr6ca_positions[]>([]);
+  const [rfContributions, setRfContributions] = useState<Cr6ca_rf_contributions[]>([]);
+  const [categories, setCategories] = useState<Cr6ca_alloc_categories[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
+  // Dialogs
   const [assetDialogOpen, setAssetDialogOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Cr6ca_assets | null>(null);
-  const [positionDialogOpen, setPositionDialogOpen] = useState(false);
-  const [editingPosition, setEditingPosition] =
-    useState<Cr6ca_positions | null>(null);
+
+  const [rfDialogOpen, setRfDialogOpen] = useState(false);
+  const [rfDialogAssetId, setRfDialogAssetId] = useState<string>("");
+  const [rfDialogAssetName, setRfDialogAssetName] = useState<string>("");
+  const [editingContribution, setEditingContribution] = useState<Cr6ca_rf_contributions | null>(null);
+
+  const [categoryDialogOpen, setCategoryDialogOpen] = useState(false);
+  const [editingCategory, setEditingCategory] = useState<Cr6ca_alloc_categories | null>(null);
+
+  const [redistributionOpen, setRedistributionOpen] = useState(false);
 
   useEffect(() => {
     async function load() {
       setLoading(true);
       setError(null);
-
-      const [assetsRes, positionsRes] = await Promise.all([
-        Cr6ca_assetsService.getAll({
-          filter: "statecode eq 0",
-          select: ASSET_SELECT,
-          orderBy: ["cr6ca_ticker asc"],
-        }),
-        Cr6ca_positionsService.getAll({
-          filter: "statecode eq 0",
-          select: POSITION_SELECT,
-          orderBy: ["cr6ca_name asc"],
-        }),
+      const [assetsRes, positionsRes, rfRes, categoriesRes] = await Promise.all([
+        Cr6ca_assetsService.getAll({ filter: "statecode eq 0", select: ASSET_SELECT, orderBy: ["cr6ca_ticker asc"] }),
+        Cr6ca_positionsService.getAll({ filter: "statecode eq 0", select: POSITION_SELECT }),
+        Cr6ca_rf_contributionsService.getAll({ filter: "statecode eq 0", select: RF_CONTRIB_SELECT }),
+        Cr6ca_alloc_categoriesService.getAll({ filter: "statecode eq 0", select: CATEGORY_SELECT, orderBy: ["cr6ca_name asc"] }),
       ]);
-
       if (assetsRes.success) setAssets(assetsRes.data);
       if (positionsRes.success) setPositions(positionsRes.data);
-
-      if (!assetsRes.success) {
-        setError(assetsRes.error?.message ?? "Erro ao carregar ativos.");
-      } else if (!positionsRes.success) {
-        setError(
-          positionsRes.error?.message ?? "Erro ao carregar posições."
-        );
-      }
-
+      if (rfRes.success) setRfContributions(rfRes.data);
+      if (categoriesRes.success) setCategories(categoriesRes.data);
+      if (!assetsRes.success) setError(assetsRes.error?.message ?? "Erro ao carregar ativos.");
       setLoading(false);
     }
     load();
   }, [refreshKey]);
 
-  // KPIs
-  const totalInvested = positions.reduce(
-    (acc, p) =>
-      acc + (p.cr6ca_quantity ?? 0) * (p.cr6ca_average_price ?? 0),
-    0
-  );
-  const valorAtual = positions.reduce(
-    (acc, p) =>
-      acc +
-      (p.cr6ca_quantity ?? 0) *
-        (p.cr6ca_current_price ?? p.cr6ca_average_price ?? 0),
-    0
-  );
-  const lucro = valorAtual - totalInvested;
-  const lucroPercent =
-    totalInvested > 0 ? (lucro / totalInvested) * 100 : 0;
+  const assetRows: AssetRow[] = assets.map((asset) => {
+    const assetId = asset.cr6ca_assetid;
+    const type = (asset.cr6ca_type as unknown as number) ?? -1;
+    const categoryId = asset._cr6ca_alloc_categoryid_value ?? undefined;
+    const ticker = asset.cr6ca_ticker ?? "";
+    const name = asset.cr6ca_name ?? "";
 
-  // Doughnut chart — group positions by asset type
-  const assetMap = new Map(assets.map((a) => [a.cr6ca_assetid, a]));
-  const chartGrouped = new Map<number, number>();
-  positions.forEach((p) => {
-    const asset = assetMap.get(p._cr6ca_asset_value ?? "");
-    const type = (asset?.cr6ca_type as unknown as number) ?? -1;
-    const value =
-      (p.cr6ca_quantity ?? 0) *
-      (p.cr6ca_current_price ?? p.cr6ca_average_price ?? 0);
-    chartGrouped.set(type, (chartGrouped.get(type) ?? 0) + value);
+    if (type === AssetType.RendaFixa) {
+      const contribs = rfContributions
+        .filter((c) => c._cr6ca_asset_value === assetId)
+        .map((c) => ({ principal: c.cr6ca_principal ?? 0, currentValue: c.cr6ca_current_value ?? undefined }));
+      const summary = calcRfAssetSummary(contribs);
+      const lastCalc = rfContributions
+        .filter((c) => c._cr6ca_asset_value === assetId)
+        .map((c) => c.cr6ca_last_calc_date)
+        .filter(Boolean)
+        .sort()
+        .at(-1);
+      return {
+        assetId,
+        ticker,
+        name,
+        type,
+        categoryId,
+        currentValue: summary.totalCurrentValue,
+        investedValue: summary.totalPrincipal,
+        profitLoss: summary.totalProfitLoss,
+        profitLossPct: summary.totalProfitLossPct,
+        lastUpdated: lastCalc,
+        isStale: isStalePrice(lastCalc),
+        rfSubtype: asset.cr6ca_rf_subtype != null ? (asset.cr6ca_rf_subtype as unknown as number) : undefined,
+        hasPriceFetchError: false,
+      };
+    }
+
+    // Ação, FII, Cripto, Caixa — usa posição
+    const position = positions.find((p) => p._cr6ca_asset_value === assetId);
+    const qty = position?.cr6ca_quantity ?? 0;
+    const avgPrice = position?.cr6ca_average_price ?? 0;
+    const curPrice = position?.cr6ca_current_price ?? avgPrice;
+    const currentValue = qty * curPrice;
+    const investedValue = qty * avgPrice;
+    const profitLoss = currentValue - investedValue;
+    const profitLossPct = investedValue > 0 ? (profitLoss / investedValue) * 100 : 0;
+
+    return {
+      assetId,
+      ticker,
+      name,
+      type,
+      categoryId,
+      currentValue,
+      investedValue,
+      profitLoss,
+      profitLossPct,
+      dailyChangePct: (position as unknown as Record<string, unknown>)?.cr6ca_daily_change_pct != null ? ((position as unknown as Record<string, unknown>).cr6ca_daily_change_pct as number) : undefined,
+      dailyChange: (position as unknown as Record<string, unknown>)?.cr6ca_daily_change != null ? ((position as unknown as Record<string, unknown>).cr6ca_daily_change as number) : undefined,
+      lastUpdated: position?.cr6ca_last_updated,
+      isStale: isStalePrice(position?.cr6ca_last_updated),
+      hasPriceFetchError: (asset.cr6ca_price_fetch_error as unknown as boolean) ?? false,
+    };
   });
 
-  const chartLabels = Array.from(chartGrouped.keys()).map((t) =>
-    assetTypeLabel(t)
-  );
-  const chartValues = Array.from(chartGrouped.values());
-  const chartColors = Array.from(chartGrouped.keys()).map((t) =>
-    assetTypeColor(t)
-  );
+  const totalInvested = assetRows.reduce((s, r) => s + r.investedValue, 0);
+  const totalCurrentValue = assetRows.reduce((s, r) => s + r.currentValue, 0);
 
-  const chartData = {
-    labels: chartLabels,
-    datasets: [
-      {
-        data: chartValues,
-        backgroundColor: chartColors,
-        borderWidth: 1,
-      },
-    ],
-  };
+  const categoryAllocations: CategoryAllocation[] = calcCategoryAllocations(categories, assetRows, totalCurrentValue);
+  const hasTargets = categories.some((c) => (c.cr6ca_target_pct as unknown as number) > 0);
+  const usedColors = categories.map((c) => c.cr6ca_color ?? "").filter(Boolean);
 
-  function handleNewAsset() {
-    setEditingAsset(null);
-    setAssetDialogOpen(true);
-  }
-  function handleEditAsset(a: Cr6ca_assets) {
+  function handleNewAsset() { setEditingAsset(null); setAssetDialogOpen(true); }
+  function handleEditAsset(assetId: string) {
+    const a = assets.find((x) => x.cr6ca_assetid === assetId) ?? null;
     setEditingAsset(a);
     setAssetDialogOpen(true);
   }
-  async function handleDeleteAsset(a: Cr6ca_assets) {
-    if (!window.confirm(`Excluir "${a.cr6ca_name}"?`)) return;
-    await Cr6ca_assetsService.delete(a.cr6ca_assetid);
+  async function handleDeleteAsset(assetId: string) {
+    const a = assets.find((x) => x.cr6ca_assetid === assetId);
+    if (!window.confirm(`Excluir "${a?.cr6ca_name ?? assetId}"?`)) return;
+    await Cr6ca_assetsService.delete(assetId);
     setRefreshKey((k) => k + 1);
   }
 
-  function handleNewPosition() {
-    setEditingPosition(null);
-    setPositionDialogOpen(true);
+  function handleManageRfContributions(assetId: string) {
+    const a = assets.find((x) => x.cr6ca_assetid === assetId);
+    setRfDialogAssetId(assetId);
+    setRfDialogAssetName(a?.cr6ca_name ?? "");
+    setEditingContribution(null);
+    setRfDialogOpen(true);
   }
-  function handleEditPosition(p: Cr6ca_positions) {
-    setEditingPosition(p);
-    setPositionDialogOpen(true);
+
+  function handleEditCategories(_cats?: Cr6ca_alloc_categories[]) {
+    setEditingCategory(null);
+    setCategoryDialogOpen(true);
   }
-  async function handleDeletePosition(p: Cr6ca_positions) {
-    if (!window.confirm(`Excluir "${p.cr6ca_name}"?`)) return;
-    await Cr6ca_positionsService.delete(p.cr6ca_positionid);
+
+  async function handleDeleteCategory(categoryId: string) {
+    const linked = assets.filter((a) => a._cr6ca_alloc_categoryid_value === categoryId);
+    if (linked.length > 0) {
+      alert(`Não é possível excluir: ${linked.length} ativo(s) vinculado(s). Desvincule-os primeiro.`);
+      return;
+    }
+    if (!window.confirm("Excluir categoria?")) return;
+    await Cr6ca_alloc_categoriesService.delete(categoryId);
     setRefreshKey((k) => k + 1);
   }
+
+  // Suppress unused variable warning for handleDeleteCategory until wired to UI
+  void handleDeleteCategory;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold">Carteira de Investimentos</h1>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Investido
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{formatBRL(totalInvested)}</p>
-          </CardContent>
-        </Card>
+      {loading ? (
+        <p className="text-muted-foreground">Carregando...</p>
+      ) : (
+        <>
+          {error && <p className="text-sm text-red-500">{error}</p>}
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Valor Atual
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-2xl font-bold">{formatBRL(valorAtual)}</p>
-          </CardContent>
-        </Card>
+          <PortfolioKPIs totalInvested={totalInvested} currentValue={totalCurrentValue} />
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Lucro / Prejuízo
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p
-              className={`text-2xl font-bold ${
-                lucro >= 0 ? "text-green-600" : "text-red-600"
-              }`}
-            >
-              {formatBRL(lucro)}
-            </p>
-            <p
-              className={`text-sm ${
-                lucro >= 0 ? "text-green-600" : "text-red-600"
-              }`}
-            >
-              {lucro >= 0 ? "+" : ""}
-              {lucroPercent.toFixed(2)}%
-            </p>
-          </CardContent>
-        </Card>
+          <AllocationCard
+            allocations={categoryAllocations}
+            totalValue={totalCurrentValue}
+            onSuggestRedistribution={() => setRedistributionOpen(true)}
+            onEditCategories={handleEditCategories}
+            rawCategories={categories}
+            hasTargets={hasTargets}
+          />
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Alocação por Tipo
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex justify-center">
-            {chartValues.length > 0 ? (
-              <div className="h-32 w-32">
-                <Doughnut
-                  data={chartData}
-                  options={{
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } },
-                  }}
-                />
-              </div>
-            ) : (
-              <p className="text-sm text-muted-foreground">Sem dados</p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {error && <p className="text-sm text-red-500">{error}</p>}
-
-      {/* Tabs */}
-      <Tabs defaultValue="positions">
-        <TabsList>
-          <TabsTrigger value="positions">Posições</TabsTrigger>
-          <TabsTrigger value="assets">Ativos</TabsTrigger>
-        </TabsList>
-
-        {/* TAB: Posições */}
-        <TabsContent value="positions" className="space-y-4">
-          <div className="flex justify-end">
-            <Button onClick={handleNewPosition}>Nova Posição</Button>
-          </div>
-
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Ativo</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead className="text-right">Qtd</TableHead>
-                    <TableHead className="text-right">Preço Médio</TableHead>
-                    <TableHead className="text-right">Preço Atual</TableHead>
-                    <TableHead className="text-right">Valor Atual</TableHead>
-                    <TableHead className="text-right">L/P</TableHead>
-                    <TableHead>Última Atualiz.</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={9}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        Carregando...
-                      </TableCell>
-                    </TableRow>
-                  ) : positions.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={9}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        Nenhuma posição encontrada.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    positions.map((p) => {
-                      const asset = assetMap.get(p._cr6ca_asset_value ?? "");
-                      const assetType = asset?.cr6ca_type as unknown as
-                        | number
-                        | undefined;
-                      const qty = p.cr6ca_quantity ?? 0;
-                      const avgPrice = p.cr6ca_average_price ?? 0;
-                      const curPrice = p.cr6ca_current_price ?? avgPrice;
-                      const valorPos = qty * curPrice;
-                      const investido = qty * avgPrice;
-                      const lpVal = valorPos - investido;
-                      const lpPct =
-                        investido > 0 ? (lpVal / investido) * 100 : 0;
-
-                      return (
-                        <TableRow key={p.cr6ca_positionid}>
-                          <TableCell>
-                            <div>
-                              <p className="font-medium">
-                                {asset?.cr6ca_ticker ?? "—"}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {asset?.cr6ca_name ?? ""}
-                              </p>
-                            </div>
-                          </TableCell>
-
-                          <TableCell>
-                            <span
-                              className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium text-white"
-                              style={{
-                                backgroundColor: assetTypeColor(assetType),
-                              }}
-                            >
-                              {assetTypeLabel(assetType)}
-                            </span>
-                          </TableCell>
-
-                          <TableCell className="text-right">{qty}</TableCell>
-                          <TableCell className="text-right">
-                            {formatBRL(avgPrice)}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatBRL(curPrice)}
-                          </TableCell>
-                          <TableCell className="text-right font-medium">
-                            {formatBRL(valorPos)}
-                          </TableCell>
-                          <TableCell
-                            className={`text-right ${
-                              lpVal >= 0 ? "text-green-600" : "text-red-600"
-                            }`}
-                          >
-                            <div>{formatBRL(lpVal)}</div>
-                            <div className="text-xs">
-                              {lpVal >= 0 ? "+" : ""}
-                              {lpPct.toFixed(2)}%
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            {p.cr6ca_last_updated
-                              ? formatDateBR(p.cr6ca_last_updated)
-                              : "—"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleEditPosition(p)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleDeletePosition(p)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* TAB: Ativos */}
-        <TabsContent value="assets" className="space-y-4">
-          <div className="flex justify-end">
-            <Button onClick={handleNewAsset}>Novo Ativo</Button>
-          </div>
-
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Ticker</TableHead>
-                    <TableHead>Nome</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead className="text-right">Aloc. Alvo %</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={5}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        Carregando...
-                      </TableCell>
-                    </TableRow>
-                  ) : assets.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={5}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        Nenhum ativo cadastrado.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    assets.map((a) => {
-                      const aType = a.cr6ca_type as unknown as
-                        | number
-                        | undefined;
-                      return (
-                        <TableRow key={a.cr6ca_assetid}>
-                          <TableCell className="font-mono font-medium">
-                            {a.cr6ca_ticker ?? "—"}
-                          </TableCell>
-                          <TableCell>{a.cr6ca_name ?? "—"}</TableCell>
-                          <TableCell>
-                            <span
-                              className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium text-white"
-                              style={{
-                                backgroundColor: assetTypeColor(aType),
-                              }}
-                            >
-                              {assetTypeLabel(aType)}
-                            </span>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {a.cr6ca_target_allocation != null
-                              ? `${a.cr6ca_target_allocation}%`
-                              : "—"}
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleEditAsset(a)}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => handleDeleteAsset(a)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+          <CategoryAssetList
+            categories={categories}
+            assetRows={assetRows}
+            onEdit={handleEditAsset}
+            onDelete={handleDeleteAsset}
+            onAddAsset={handleNewAsset}
+            onManageRfContributions={handleManageRfContributions}
+          />
+        </>
+      )}
 
       <AssetFormDialog
         open={assetDialogOpen}
         onOpenChange={setAssetDialogOpen}
         asset={editingAsset}
         onSaved={() => setRefreshKey((k) => k + 1)}
+        categories={categories}
       />
-      <PositionFormDialog
-        open={positionDialogOpen}
-        onOpenChange={setPositionDialogOpen}
-        position={editingPosition}
-        assets={assets}
+
+      <RfContributionFormDialog
+        open={rfDialogOpen}
+        onOpenChange={setRfDialogOpen}
+        assetId={rfDialogAssetId}
+        assetName={rfDialogAssetName}
+        contribution={editingContribution}
         onSaved={() => setRefreshKey((k) => k + 1)}
+      />
+
+      <AllocCategoryFormDialog
+        open={categoryDialogOpen}
+        onOpenChange={setCategoryDialogOpen}
+        category={editingCategory}
+        onSaved={() => setRefreshKey((k) => k + 1)}
+        usedColors={usedColors}
+      />
+
+      <RedistributionModal
+        open={redistributionOpen}
+        onOpenChange={setRedistributionOpen}
+        allocations={categoryAllocations}
+        totalCurrentValue={totalCurrentValue}
       />
     </div>
   );

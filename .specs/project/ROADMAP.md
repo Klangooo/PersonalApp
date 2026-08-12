@@ -13,7 +13,7 @@
 | F3 | Cadastro e gestão de receitas | Small | Done |
 | F4 | Dashboard consolidado (KPIs + gráficos) | Large | Done |
 | F5 | Orçamento mensal e alocação por categoria | Medium | Done |
-| F6 | Carteira de investimentos (ativos/posições) | Medium | Done |
+| F6 | Carteira de investimentos (ativos/posições) | Medium | **Done (Reformulation)** |
 | F7 | Metas financeiras | Medium | Done |
 | F8 | Automatizações de lançamentos | Medium | In Progress |
 | F9 | UI/UX base (navegação, layout, tema) | Large | Done |
@@ -42,6 +42,6 @@ F1 → F9 → F2/F3/F5/F6/F7/F10 → F4 → F8
 
 | ID | Feature | Status |
 |----|---------|--------|
-| F20 | Sugestão de rebalanceamento de carteira | Planned |
+| F20 | Sugestão de rebalanceamento de carteira | **Merged into F6-Reformulation** |
 | F21 | Integração com bancos/corretoras | Planned |
 | F22 | Projeções e simulações | Planned |
