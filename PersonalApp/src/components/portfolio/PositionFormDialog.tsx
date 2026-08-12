@@ -34,7 +34,6 @@ interface FormState {
   quantity: string;
   averagePrice: string;
   currentPrice: string;
-  lastUpdated: string;
   notes: string;
 }
 
@@ -43,7 +42,6 @@ const DEFAULT_FORM: FormState = {
   quantity: "",
   averagePrice: "",
   currentPrice: "",
-  lastUpdated: new Date().toISOString().split("T")[0],
   notes: "",
 };
 
@@ -73,9 +71,6 @@ export function PositionFormDialog({
           position.cr6ca_current_price != null
             ? String(position.cr6ca_current_price)
             : "",
-        lastUpdated:
-          position.cr6ca_last_updated?.split("T")[0] ??
-          new Date().toISOString().split("T")[0],
         notes: position.cr6ca_notes ?? "",
       });
     } else {
@@ -109,8 +104,6 @@ export function PositionFormDialog({
     };
     if (form.currentPrice)
       payload.cr6ca_current_price = parseFloat(form.currentPrice);
-    if (form.lastUpdated)
-      payload.cr6ca_last_updated = `${form.lastUpdated}T00:00:00Z`;
     if (form.notes) payload.cr6ca_notes = form.notes;
 
     if (!position) {
@@ -198,16 +191,6 @@ export function PositionFormDialog({
               value={form.currentPrice}
               onChange={(e) => set("currentPrice", e.target.value)}
               placeholder="Ex: 35.00"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="pos-date">Última Atualização</Label>
-            <Input
-              id="pos-date"
-              type="date"
-              value={form.lastUpdated}
-              onChange={(e) => set("lastUpdated", e.target.value)}
             />
           </div>
 

@@ -36,7 +36,7 @@ const POSITION_SELECT = [
   "cr6ca_positionid", "cr6ca_name", "cr6ca_quantity",
   "cr6ca_average_price", "cr6ca_current_price",
   "cr6ca_daily_change", "cr6ca_daily_change_pct",
-  "cr6ca_last_updated", "_cr6ca_asset_value",
+  "modifiedon", "_cr6ca_asset_value",
 ];
 
 const RF_CONTRIB_SELECT = [
@@ -147,10 +147,10 @@ export default function PortfolioPage() {
       investedValue,
       profitLoss,
       profitLossPct,
-      dailyChangePct: (position as unknown as Record<string, unknown>)?.cr6ca_daily_change_pct != null ? ((position as unknown as Record<string, unknown>).cr6ca_daily_change_pct as number) : undefined,
-      dailyChange: (position as unknown as Record<string, unknown>)?.cr6ca_daily_change != null ? ((position as unknown as Record<string, unknown>).cr6ca_daily_change as number) : undefined,
-      lastUpdated: position?.cr6ca_last_updated,
-      isStale: isStalePrice(position?.cr6ca_last_updated),
+      dailyChangePct: position?.cr6ca_daily_change_pct != null ? (position.cr6ca_daily_change_pct as unknown as number) : undefined,
+      dailyChange: position?.cr6ca_daily_change != null ? (position.cr6ca_daily_change as unknown as number) : undefined,
+      lastUpdated: position?.modifiedon,
+      isStale: isStalePrice(position?.modifiedon),
       hasPriceFetchError: (asset.cr6ca_price_fetch_error as unknown as boolean) ?? false,
     };
   });

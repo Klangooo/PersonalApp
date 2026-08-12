@@ -56,12 +56,19 @@
           "x-ms-schema-name": "cr6ca_current_price_Base",
           "x-ms-read-only": true
         },
-        "cr6ca_last_updated": {
+        "cr6ca_daily_change": {
           "type": "string",
-          "title": "Last Updated",
-          "x-ms-dataverse-attribute": "cr6ca_last_updated",
-          "x-ms-dataverse-type": "DateTimeType",
-          "x-ms-schema-name": "cr6ca_Last_Updated"
+          "title": "Daily change",
+          "x-ms-dataverse-attribute": "cr6ca_daily_change",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "cr6ca_daily_change"
+        },
+        "cr6ca_daily_change_pct": {
+          "type": "string",
+          "title": "Daily change Pct",
+          "x-ms-dataverse-attribute": "cr6ca_daily_change_pct",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "cr6ca_daily_change_pct"
         },
         "cr6ca_name": {
           "type": "string",

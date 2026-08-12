@@ -17,7 +17,8 @@ export interface Cr6ca_positionsBase {
   "cr6ca_Asset@odata.bind"?: string;
   cr6ca_average_price?: number;
   cr6ca_current_price?: number;
-  cr6ca_last_updated?: string;
+  cr6ca_daily_change?: number;
+  cr6ca_daily_change_pct?: number;
   cr6ca_name?: string;
   cr6ca_notes?: string;
   cr6ca_positionid: string;
