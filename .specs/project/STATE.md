@@ -37,7 +37,7 @@
 ## Blockers
 
 - **T13/T14 — Power Automate Flows pendentes**: Os dois Flows (cotações brapi.dev e rendimento RF via BCB) precisam ser criados manualmente no Power Automate Studio. Design step-by-step disponível em `.specs/features/portfolio-reformulation/design.md`.
-- **`cr6ca_daily_change` / `cr6ca_daily_change_pct` em positions**: Não foram criados no Dataverse por erro de metadata no campo `cr6ca_Last_Updated` (SchemaName com mixed case). Campos opcionais no model — app funciona sem eles; variação diária ficará nula até resolução manual via Power Apps Studio ou solução de suporte.
+- **`cr6ca_daily_change` / `cr6ca_daily_change_pct` em positions**: Não foram criados no Dataverse por erro de metadata no campo `cr6ca_Last_Updated` (SchemaName com mixed case imutável via API). Para criar manualmente: abrir **Power Apps Studio → Tables → cr6ca_position → Columns** e adicionar `cr6ca_daily_change` (Decimal, Precision=2) e `cr6ca_daily_change_pct` (Decimal, Precision=4). Campos são opcionais — app funciona sem eles; variação diária ficará nula até criação.
 
 ## Lessons Learned
 
