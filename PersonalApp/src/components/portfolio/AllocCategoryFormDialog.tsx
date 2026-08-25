@@ -25,6 +25,7 @@ interface Props {
 interface FormState {
   name: string;
   color: string;
+  targetPct: string;
 }
 
 export function AllocCategoryFormDialog({
@@ -34,7 +35,7 @@ export function AllocCategoryFormDialog({
   onSaved,
   usedColors,
 }: Props) {
-  const [form, setForm] = useState<FormState>({ name: "", color: "" });
+  const [form, setForm] = useState<FormState>({ name: "", color: "", targetPct: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,9 +45,13 @@ export function AllocCategoryFormDialog({
       setForm({
         name: category.cr6ca_name ?? "",
         color: category.cr6ca_color ?? nextCategoryColor(usedColors),
+        targetPct:
+          category.cr6ca_target_pct != null
+            ? String(category.cr6ca_target_pct)
+            : "",
       });
     } else {
-      setForm({ name: "", color: nextCategoryColor(usedColors) });
+      setForm({ name: "", color: nextCategoryColor(usedColors), targetPct: "" });
     }
     setError(null);
   }, [open, category]);
@@ -63,9 +68,18 @@ export function AllocCategoryFormDialog({
     setSaving(true);
     setError(null);
 
+    const targetPctNumber =
+      form.targetPct.trim() === "" ? undefined : Number.parseFloat(form.targetPct);
+    if (targetPctNumber != null && (Number.isNaN(targetPctNumber) || targetPctNumber < 0 || targetPctNumber > 100)) {
+      setError("Meta (%) deve estar entre 0 e 100.");
+      setSaving(false);
+      return;
+    }
+
     const payload = {
       cr6ca_name: form.name,
       cr6ca_color: form.color,
+      cr6ca_target_pct: targetPctNumber,
     };
 
     const res = category
@@ -122,6 +136,20 @@ export function AllocCategoryFormDialog({
                 />
               ))}
             </div>
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor="cat-target">Meta (%)</Label>
+            <Input
+              id="cat-target"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={form.targetPct}
+              onChange={(e) => set("targetPct", e.target.value)}
+              placeholder="Ex: 35"
+            />
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}

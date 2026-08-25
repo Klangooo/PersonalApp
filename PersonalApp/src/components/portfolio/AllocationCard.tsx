@@ -12,6 +12,7 @@ interface Props {
   totalValue: number;
   onSuggestRedistribution: () => void;
   onEditCategories: (categories: Cr6ca_alloc_categories[]) => void;
+  onEditCategory: (categoryId: string) => void;
   rawCategories: Cr6ca_alloc_categories[];
   hasTargets: boolean;
 }
@@ -27,6 +28,7 @@ export function AllocationCard({
   totalValue: _totalValue,
   onSuggestRedistribution,
   onEditCategories,
+  onEditCategory,
   rawCategories,
   hasTargets,
 }: Props) {
@@ -115,7 +117,12 @@ export function AllocationCard({
                               style={{ backgroundColor: a.color }}
                             />
                             <div>
-                              <p className="font-medium leading-none">{a.name}</p>
+                              <button
+                                className="font-medium leading-none hover:underline"
+                                onClick={() => onEditCategory(a.categoryId)}
+                              >
+                                {a.name}
+                              </button>
                               <p className="text-xs text-muted-foreground">
                                 {formatBRL(a.currentValue)}
                               </p>

@@ -29,7 +29,7 @@ ChartJS.register(ArcElement, Tooltip, Legend);
 const ASSET_SELECT = [
   "cr6ca_assetid", "cr6ca_ticker", "cr6ca_name", "cr6ca_type",
   "cr6ca_rf_subtype", "cr6ca_rf_indexer", "cr6ca_rf_rate",
-  "cr6ca_price_fetch_error", "_cr6ca_alloc_category_value",
+  "cr6ca_price_fetch_error", "_cr6ca_alloc_categoryid_value",
 ];
 
 const POSITION_SELECT = [
@@ -188,6 +188,12 @@ export default function PortfolioPage() {
     setCategoryDialogOpen(true);
   }
 
+  function handleEditCategory(categoryId: string) {
+    const category = categories.find((c) => c.cr6ca_alloc_categoryid === categoryId) ?? null;
+    setEditingCategory(category);
+    setCategoryDialogOpen(true);
+  }
+
   async function handleDeleteCategory(categoryId: string) {
     const linked = assets.filter((a) => a._cr6ca_alloc_categoryid_value === categoryId);
     if (linked.length > 0) {
@@ -219,6 +225,7 @@ export default function PortfolioPage() {
             totalValue={totalCurrentValue}
             onSuggestRedistribution={() => setRedistributionOpen(true)}
             onEditCategories={handleEditCategories}
+            onEditCategory={handleEditCategory}
             rawCategories={categories}
             hasTargets={hasTargets}
           />
