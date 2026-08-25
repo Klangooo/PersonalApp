@@ -7,10 +7,12 @@ import type { Cr6ca_budgets } from "@/generated/models/Cr6ca_budgetsModel";
 import type { Cr6ca_budgetcategories } from "@/generated/models/Cr6ca_budgetcategoriesModel";
 import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
 import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
+import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import { Cr6ca_budgetsService } from "@/generated/services/Cr6ca_budgetsService";
 import { Cr6ca_budgetcategoriesService } from "@/generated/services/Cr6ca_budgetcategoriesService";
 import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
+import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import {
   BudgetAddCategoryDialog,
   type BudgetAddCategoryResult,
@@ -19,6 +21,8 @@ import { BudgetPlanGrid } from "@/components/budget/BudgetPlanGrid";
 import { BudgetRemoveCategoryDialog } from "@/components/budget/BudgetRemoveCategoryDialog";
 import { BudgetSummaryStrip } from "@/components/budget/BudgetSummaryStrip";
 import { BudgetUnplannedSummaryCard } from "@/components/budget/BudgetUnplannedSummaryCard";
+import { AddAmountDialog } from "@/components/goals/AddAmountDialog";
+import { BudgetGoalCard } from "@/components/goals/BudgetGoalCard";
 import {
   CANONICAL_BUDGET_NAME,
   buildBudgetCards,
@@ -26,6 +30,7 @@ import {
   groupSpentByCategory,
   resolveCanonicalBudget,
 } from "@/lib/budget";
+import { GoalStatus } from "@/lib/goal-helpers";
 import { expenseMonthKey, getExpenseMonthBounds } from "@/lib/expense-helpers";
 
 const BUDGET_SELECT = [
@@ -63,6 +68,15 @@ const EXPENSE_SELECT = [
   "cr6ca_expense_date",
 ] as const;
 
+const GOALS_SELECT = [
+  "cr6ca_goalid",
+  "cr6ca_name",
+  "cr6ca_target_amount",
+  "cr6ca_current_amount",
+  "cr6ca_target_date",
+  "cr6ca_status",
+] as const;
+
 function deleteRecordKey<T extends Record<string, string | boolean | null | undefined>>(
   record: T,
   key: string
@@ -90,22 +104,27 @@ export default function BudgetPage() {
   const [budgetPlan, setBudgetPlan] = useState<Cr6ca_budgets | null>(null);
   const [budgetCategories, setBudgetCategories] = useState<Cr6ca_budgetcategories[]>([]);
   const [expenses, setExpenses] = useState<Cr6ca_expenses[]>([]);
+  const [goals, setGoals] = useState<Cr6ca_goals[]>([]);
 
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [planLoading, setPlanLoading] = useState(true);
   const [expensesLoading, setExpensesLoading] = useState(true);
+  const [goalsLoading, setGoalsLoading] = useState(true);
 
   const [categoryError, setCategoryError] = useState<string | null>(null);
   const [planError, setPlanError] = useState<string | null>(null);
   const [expensesError, setExpensesError] = useState<string | null>(null);
+  const [goalsError, setGoalsError] = useState<string | null>(null);
 
   const [categoriesRefreshKey] = useState(0);
   const [planRefreshKey, setPlanRefreshKey] = useState(0);
   const [expenseRefreshKey, setExpenseRefreshKey] = useState(0);
+  const [goalRefreshKey, setGoalRefreshKey] = useState(0);
 
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [removeDialogBudgetCategory, setRemoveDialogBudgetCategory] =
     useState<Cr6ca_budgetcategories | null>(null);
+  const [goalAdjustment, setGoalAdjustment] = useState<{ goal: Cr6ca_goals; mode: "add" | "subtract" } | null>(null);
 
   const [draftAllocations, setDraftAllocations] = useState<Record<string, string>>({});
   const [allocationErrors, setAllocationErrors] = useState<Record<string, string | null>>({});
@@ -265,6 +284,45 @@ export default function BudgetPage() {
       cancelled = true;
     };
   }, [expenseRefreshKey, selectedMonth]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadGoals() {
+      setGoalsLoading(true);
+      setGoalsError(null);
+
+      try {
+        const result = await Cr6ca_goalsService.getAll({
+          filter: `statecode eq 0 and cr6ca_status eq ${GoalStatus.Ativa}`,
+          select: [...GOALS_SELECT],
+          orderBy: ["cr6ca_name asc"],
+        });
+
+        if (cancelled) return;
+
+        if (!result.success) {
+          setGoalsError(result.error?.message ?? "Erro ao carregar metas.");
+          setGoalsLoading(false);
+          return;
+        }
+
+        setGoals(result.data);
+      } catch (caught) {
+        if (cancelled) return;
+        setGoalsError(caught instanceof Error ? caught.message : "Erro ao carregar metas.");
+      } finally {
+        if (!cancelled) {
+          setGoalsLoading(false);
+        }
+      }
+    }
+
+    loadGoals();
+    return () => {
+      cancelled = true;
+    };
+  }, [goalRefreshKey]);
 
   const spentByCategory = useMemo(() => groupSpentByCategory(expenses), [expenses]);
 
@@ -566,6 +624,37 @@ export default function BudgetPage() {
     setPlanRefreshKey((current) => current + 1);
   }
 
+  function handleAdjustGoal(goal: Cr6ca_goals, mode: "add" | "subtract") {
+    setGoalAdjustment({ goal, mode });
+  }
+
+  async function handleConfirmGoalAdjustment(valueDelta: number) {
+    if (!goalAdjustment) return;
+    const current = goalAdjustment.goal.cr6ca_current_amount ?? 0;
+    const nextCurrent =
+      goalAdjustment.mode === "subtract"
+        ? Math.max(0, current - valueDelta)
+        : current + valueDelta;
+    const target = goalAdjustment.goal.cr6ca_target_amount ?? 0;
+    const updateData: Partial<Cr6ca_goals> = {
+      cr6ca_current_amount: nextCurrent,
+    };
+    if (target > 0 && nextCurrent >= target) {
+      updateData.cr6ca_status = GoalStatus.Concluida as Cr6ca_goals["cr6ca_status"];
+    } else if (goalAdjustment.goal.cr6ca_status === GoalStatus.Concluida) {
+      updateData.cr6ca_status = GoalStatus.Ativa as Cr6ca_goals["cr6ca_status"];
+    }
+
+    const res = await Cr6ca_goalsService.update(goalAdjustment.goal.cr6ca_goalid, updateData as any);
+    if (res.success) {
+      setGoalAdjustment(null);
+      setGoalRefreshKey((currentKey) => currentKey + 1);
+      return;
+    }
+
+    throw new Error(res.error?.message ?? "Erro ao atualizar a meta.");
+  }
+
   async function handleOpenAddCategoryDialog() {
     if (!budgetPlan) {
       const createdPlan = await ensureCanonicalBudgetPlan();
@@ -665,6 +754,27 @@ export default function BudgetPage() {
 
       <BudgetSummaryStrip planned={plannedTotal} spent={spentTotal} remaining={summaryRemaining} />
 
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle>Metas do Orçamento</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {goalsLoading ? (
+            <p className="text-sm text-muted-foreground">Carregando metas...</p>
+          ) : goalsError ? (
+            <p className="text-sm text-destructive">{goalsError}</p>
+          ) : goals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhuma meta ativa encontrada.</p>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {goals.map((goal) => (
+                <BudgetGoalCard key={goal.cr6ca_goalid} goal={goal} onAdjust={handleAdjustGoal} />
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {planLoading && budgetCards.length === 0 ? (
         <Card>
           <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
@@ -721,6 +831,18 @@ export default function BudgetPage() {
         }}
         budgetCategory={removeDialogBudgetCategory}
         onRemoved={handleRemovedCategory}
+      />
+
+      <AddAmountDialog
+        open={goalAdjustment != null}
+        onOpenChange={(open) => {
+          if (!open) setGoalAdjustment(null);
+        }}
+        goalName={goalAdjustment?.goal.cr6ca_name ?? ""}
+        currentAmount={goalAdjustment?.goal.cr6ca_current_amount ?? 0}
+        targetAmount={goalAdjustment?.goal.cr6ca_target_amount ?? 0}
+        mode={goalAdjustment?.mode ?? "add"}
+        onConfirm={handleConfirmGoalAdjustment}
       />
     </div>
   );

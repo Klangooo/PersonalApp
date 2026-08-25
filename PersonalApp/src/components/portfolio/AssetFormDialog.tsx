@@ -40,7 +40,6 @@ interface FormState {
   allocCategoryId: string;
   quantity: string;
   averagePrice: string;
-  currentPrice: string;
   rfSubtype: string;
   rfIndexer: string;
   rfRate: string;
@@ -54,7 +53,6 @@ const DEFAULT_FORM: FormState = {
   allocCategoryId: "",
   quantity: "",
   averagePrice: "",
-  currentPrice: "",
   rfSubtype: "",
   rfIndexer: "",
   rfRate: "",
@@ -81,7 +79,6 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
           asset._cr6ca_alloc_categoryid_value ?? "",
         quantity: position?.cr6ca_quantity != null ? String(position.cr6ca_quantity) : "",
         averagePrice: position?.cr6ca_average_price != null ? String(position.cr6ca_average_price) : "",
-        currentPrice: position?.cr6ca_current_price != null ? String(position.cr6ca_current_price) : "",
         rfSubtype: asset.cr6ca_rf_subtype != null ? String(asset.cr6ca_rf_subtype) : "",
         rfIndexer: asset.cr6ca_rf_indexer != null ? String(asset.cr6ca_rf_indexer) : "",
         rfRate: asset.cr6ca_rf_rate != null ? String(asset.cr6ca_rf_rate) : "",
@@ -156,15 +153,11 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
       const existingPosition = positions.find((p) => p._cr6ca_asset_value === savedAssetId);
       const quantity = Number.parseFloat(form.quantity);
       const averagePrice = Number.parseFloat(form.averagePrice);
-      const currentPrice = form.currentPrice ? Number.parseFloat(form.currentPrice) : undefined;
       const positionPayload: Record<string, unknown> = {
         cr6ca_name: `${form.ticker || form.name} - ${quantity}`,
         cr6ca_quantity: quantity,
         cr6ca_average_price: averagePrice,
       };
-      if (currentPrice != null && !Number.isNaN(currentPrice)) {
-        positionPayload.cr6ca_current_price = currentPrice;
-      }
 
       const positionRes = existingPosition
         ? await Cr6ca_positionsService.update(existingPosition.cr6ca_positionid, positionPayload as never)
@@ -260,18 +253,6 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
                   value={form.averagePrice}
                   onChange={(e) => set("averagePrice", e.target.value)}
                   placeholder="Ex: 32.50"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="ast-current-price">Preço Atual (opcional)</Label>
-                <Input
-                  id="ast-current-price"
-                  type="number"
-                  min="0"
-                  step="0.00000001"
-                  value={form.currentPrice}
-                  onChange={(e) => set("currentPrice", e.target.value)}
-                  placeholder="Ex: 35.00"
                 />
               </div>
             </>

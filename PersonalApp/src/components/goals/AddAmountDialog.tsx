@@ -18,6 +18,7 @@ interface AddAmountDialogProps {
   goalName: string;
   currentAmount: number;
   targetAmount: number;
+  mode?: "add" | "subtract";
   onConfirm: (valueToAdd: number) => Promise<void>;
 }
 
@@ -27,25 +28,37 @@ export function AddAmountDialog({
   goalName,
   currentAmount,
   targetAmount,
+  mode = "add",
   onConfirm,
 }: AddAmountDialogProps) {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const parsed = parseFloat(value) || 0;
-  const newTotal = currentAmount + parsed;
+  const delta = mode === "subtract" ? -parsed : parsed;
+  const newTotal = currentAmount + delta;
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault();
     if (parsed <= 0) return;
     setSaving(true);
-    await onConfirm(parsed);
-    setValue("");
-    setSaving(false);
+    setError(null);
+    try {
+      await onConfirm(parsed);
+      setValue("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Erro ao atualizar o valor.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleOpenChange(v: boolean) {
-    if (!v) setValue("");
+    if (!v) {
+      setValue("");
+      setError(null);
+    }
     onOpenChange(v);
   }
 
@@ -53,12 +66,14 @@ export function AddAmountDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Adicionar Valor</DialogTitle>
+          <DialogTitle>{mode === "subtract" ? "Subtrair Valor" : "Adicionar Valor"}</DialogTitle>
           <DialogDescription>{goalName}</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleConfirm} className="space-y-4">
           <div className="space-y-1">
-            <Label htmlFor="add-value">Valor a adicionar (R$)</Label>
+            <Label htmlFor="add-value">
+              {mode === "subtract" ? "Valor a subtrair (R$)" : "Valor a adicionar (R$)"}
+            </Label>
             <Input
               id="add-value"
               type="number"
@@ -80,8 +95,14 @@ export function AddAmountDialog({
                   🎉 Meta atingida!
                 </span>
               )}
+              {newTotal < 0 && (
+                <span className="ml-2 text-red-600 font-medium">
+                  O valor não pode ficar negativo.
+                </span>
+              )}
             </p>
           )}
+          {error && <p className="text-sm text-red-500">{error}</p>}
           <DialogFooter>
             <Button
               type="button"
@@ -90,7 +111,7 @@ export function AddAmountDialog({
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={saving || parsed <= 0}>
+            <Button type="submit" disabled={saving || parsed <= 0 || newTotal < 0}>
               {saving ? "Salvando..." : "Confirmar"}
             </Button>
           </DialogFooter>
