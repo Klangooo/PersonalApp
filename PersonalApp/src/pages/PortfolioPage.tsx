@@ -249,6 +249,7 @@ export default function PortfolioPage() {
         open={assetDialogOpen}
         onOpenChange={setAssetDialogOpen}
         asset={editingAsset}
+        positions={positions}
         onSaved={() => setRefreshKey((k) => k + 1)}
         categories={categories}
       />

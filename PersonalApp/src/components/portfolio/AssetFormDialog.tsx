@@ -19,13 +19,16 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { Cr6ca_alloc_categories } from "@/generated/models/Cr6ca_alloc_categoriesModel";
 import type { Cr6ca_assets } from "@/generated/models/Cr6ca_assetsModel";
+import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
+import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
 import { AssetType, RfIndexer, RfSubType } from "@/lib/portfolio-helpers";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   asset: Cr6ca_assets | null;
+  positions: Cr6ca_positions[];
   onSaved: () => void;
   categories: Cr6ca_alloc_categories[];
 }
@@ -35,6 +38,9 @@ interface FormState {
   name: string;
   type: string;
   allocCategoryId: string;
+  quantity: string;
+  averagePrice: string;
+  currentPrice: string;
   rfSubtype: string;
   rfIndexer: string;
   rfRate: string;
@@ -46,13 +52,16 @@ const DEFAULT_FORM: FormState = {
   name: "",
   type: String(AssetType.Acao),
   allocCategoryId: "",
+  quantity: "",
+  averagePrice: "",
+  currentPrice: "",
   rfSubtype: "",
   rfIndexer: "",
   rfRate: "",
   notes: "",
 };
 
-export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories }: Props) {
+export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved, categories }: Props) {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +69,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
   useEffect(() => {
     if (!open) return;
     if (asset) {
+      const position = positions.find((p) => p._cr6ca_asset_value === asset.cr6ca_assetid);
       setForm({
         ticker: asset.cr6ca_ticker ?? "",
         name: asset.cr6ca_name ?? "",
@@ -69,6 +79,9 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
             : String(AssetType.Acao),
         allocCategoryId:
           asset._cr6ca_alloc_categoryid_value ?? "",
+        quantity: position?.cr6ca_quantity != null ? String(position.cr6ca_quantity) : "",
+        averagePrice: position?.cr6ca_average_price != null ? String(position.cr6ca_average_price) : "",
+        currentPrice: position?.cr6ca_current_price != null ? String(position.cr6ca_current_price) : "",
         rfSubtype: asset.cr6ca_rf_subtype != null ? String(asset.cr6ca_rf_subtype) : "",
         rfIndexer: asset.cr6ca_rf_indexer != null ? String(asset.cr6ca_rf_indexer) : "",
         rfRate: asset.cr6ca_rf_rate != null ? String(asset.cr6ca_rf_rate) : "",
@@ -78,7 +91,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
       setForm(DEFAULT_FORM);
     }
     setError(null);
-  }, [open, asset]);
+  }, [open, asset, positions]);
 
   function set(key: keyof FormState, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -86,6 +99,10 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
 
   async function handleSubmit() {
     const isRf = parseInt(form.type, 10) === AssetType.RendaFixa;
+    const requiresPosition =
+      parseInt(form.type, 10) === AssetType.Acao ||
+      parseInt(form.type, 10) === AssetType.FII ||
+      parseInt(form.type, 10) === AssetType.Cripto;
     const tickerRequired = !isRf;
 
     if ((tickerRequired && !form.ticker) || !form.name || !form.type) {
@@ -94,6 +111,10 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
     }
     if (isRf && (!form.rfSubtype || !form.rfIndexer || !form.rfRate)) {
       setError("Preencha os campos de Renda Fixa.");
+      return;
+    }
+    if (requiresPosition && (!form.quantity || !form.averagePrice)) {
+      setError("Informe quantidade e preço médio para calcular lucro/perda.");
       return;
     }
     setSaving(true);
@@ -117,12 +138,51 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
       ? await Cr6ca_assetsService.update(asset.cr6ca_assetid, payload as any)
       : await Cr6ca_assetsService.create(payload as any);
 
-    if (res.success) {
-      onSaved();
-      onOpenChange(false);
-    } else {
+    if (!res.success) {
       setError(res.error?.message ?? "Erro ao salvar.");
+      setSaving(false);
+      return;
     }
+
+    const savedAssetId = asset ? asset.cr6ca_assetid : res.data?.cr6ca_assetid;
+    if (requiresPosition) {
+      if (!savedAssetId) {
+        setError("Ativo salvo, mas não foi possível identificar o registro para salvar a posição.");
+        setSaving(false);
+        onSaved();
+        return;
+      }
+
+      const existingPosition = positions.find((p) => p._cr6ca_asset_value === savedAssetId);
+      const quantity = Number.parseFloat(form.quantity);
+      const averagePrice = Number.parseFloat(form.averagePrice);
+      const currentPrice = form.currentPrice ? Number.parseFloat(form.currentPrice) : undefined;
+      const positionPayload: Record<string, unknown> = {
+        cr6ca_name: `${form.ticker || form.name} - ${quantity}`,
+        cr6ca_quantity: quantity,
+        cr6ca_average_price: averagePrice,
+      };
+      if (currentPrice != null && !Number.isNaN(currentPrice)) {
+        positionPayload.cr6ca_current_price = currentPrice;
+      }
+
+      const positionRes = existingPosition
+        ? await Cr6ca_positionsService.update(existingPosition.cr6ca_positionid, positionPayload as never)
+        : await Cr6ca_positionsService.create({
+            ...positionPayload,
+            "cr6ca_Asset@odata.bind": `/cr6ca_assets(${savedAssetId})`,
+          } as never);
+
+      if (!positionRes.success) {
+        setError(positionRes.error?.message ?? "Ativo salvo, mas falhou ao salvar posição.");
+        setSaving(false);
+        onSaved();
+        return;
+      }
+    }
+
+    onSaved();
+    onOpenChange(false);
     setSaving(false);
   }
 
@@ -173,6 +233,49 @@ export function AssetFormDialog({ open, onOpenChange, asset, onSaved, categories
               </SelectContent>
             </Select>
           </div>
+
+          {(form.type === String(AssetType.Acao) ||
+            form.type === String(AssetType.FII) ||
+            form.type === String(AssetType.Cripto)) && (
+            <>
+              <div className="space-y-1">
+                <Label htmlFor="ast-qty">Quantidade *</Label>
+                <Input
+                  id="ast-qty"
+                  type="number"
+                  min="0"
+                  step="0.00000001"
+                  value={form.quantity}
+                  onChange={(e) => set("quantity", e.target.value)}
+                  placeholder="Ex: 100"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ast-avg-price">Preço Médio de Compra *</Label>
+                <Input
+                  id="ast-avg-price"
+                  type="number"
+                  min="0"
+                  step="0.00000001"
+                  value={form.averagePrice}
+                  onChange={(e) => set("averagePrice", e.target.value)}
+                  placeholder="Ex: 32.50"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="ast-current-price">Preço Atual (opcional)</Label>
+                <Input
+                  id="ast-current-price"
+                  type="number"
+                  min="0"
+                  step="0.00000001"
+                  value={form.currentPrice}
+                  onChange={(e) => set("currentPrice", e.target.value)}
+                  placeholder="Ex: 35.00"
+                />
+              </div>
+            </>
+          )}
 
           {form.type === String(AssetType.RendaFixa) && (
             <>
