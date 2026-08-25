@@ -19,6 +19,7 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   category: Cr6ca_alloc_categories | null;
   onSaved: () => void;
+  onDelete: (categoryId: string) => Promise<boolean>;
   usedColors: string[];
 }
 
@@ -33,10 +34,12 @@ export function AllocCategoryFormDialog({
   onOpenChange,
   category,
   onSaved,
+  onDelete,
   usedColors,
 }: Props) {
   const [form, setForm] = useState<FormState>({ name: "", color: "", targetPct: "" });
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -98,6 +101,15 @@ export function AllocCategoryFormDialog({
     setSaving(false);
   }
 
+  async function handleDelete() {
+    if (!category) return;
+    setDeleting(true);
+    setError(null);
+    const deleted = await onDelete(category.cr6ca_alloc_categoryid);
+    if (deleted) onOpenChange(false);
+    setDeleting(false);
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[400px]">
@@ -156,14 +168,24 @@ export function AllocCategoryFormDialog({
         </div>
 
         <DialogFooter>
+          {category && (
+            <Button
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={saving || deleting}
+              className="mr-auto"
+            >
+              {deleting ? "Excluindo..." : "Excluir Categoria"}
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            disabled={saving}
+            disabled={saving || deleting}
           >
             Cancelar
           </Button>
-          <Button onClick={handleSubmit} disabled={saving}>
+          <Button onClick={handleSubmit} disabled={saving || deleting}>
             {saving ? "Salvando..." : "Salvar"}
           </Button>
         </DialogFooter>

@@ -194,19 +194,23 @@ export default function PortfolioPage() {
     setCategoryDialogOpen(true);
   }
 
-  async function handleDeleteCategory(categoryId: string) {
+  async function handleDeleteCategory(categoryId: string): Promise<boolean> {
     const linked = assets.filter((a) => a._cr6ca_alloc_categoryid_value === categoryId);
     if (linked.length > 0) {
       alert(`Não é possível excluir: ${linked.length} ativo(s) vinculado(s). Desvincule-os primeiro.`);
-      return;
+      return false;
     }
-    if (!window.confirm("Excluir categoria?")) return;
-    await Cr6ca_alloc_categoriesService.delete(categoryId);
-    setRefreshKey((k) => k + 1);
+    if (!window.confirm("Excluir categoria?")) return false;
+    try {
+      await Cr6ca_alloc_categoriesService.delete(categoryId);
+      setRefreshKey((k) => k + 1);
+      return true;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "Erro ao excluir categoria.";
+      alert(message);
+      return false;
+    }
   }
-
-  // Suppress unused variable warning for handleDeleteCategory until wired to UI
-  void handleDeleteCategory;
 
   return (
     <div className="space-y-6">
@@ -263,6 +267,7 @@ export default function PortfolioPage() {
         onOpenChange={setCategoryDialogOpen}
         category={editingCategory}
         onSaved={() => setRefreshKey((k) => k + 1)}
+        onDelete={handleDeleteCategory}
         usedColors={usedColors}
       />
 
