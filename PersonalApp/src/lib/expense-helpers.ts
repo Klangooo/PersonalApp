@@ -7,6 +7,8 @@ export const ExpenseType = {
   Parcelada: 100000002,
 } as const;
 
+const EXPENSE_BILLING_CYCLE_ROLLOVER_DAY = 26;
+
 export function typeLabel(type?: number): string {
   switch (type) {
     case ExpenseType.Fixa:
@@ -22,12 +24,80 @@ export function typeLabel(type?: number): string {
 
 /** Builds the base OData month filter (statecode + date range). */
 export function buildMonthFilter(monthKey: string): string {
+  const { start, endExclusive } = getExpenseMonthBounds(monthKey);
+  const startDateTime = `${start}T00:00:00Z`;
+  const endDateTime = `${endExclusive}T00:00:00Z`;
+  return `statecode eq 0 and cr6ca_expense_date ge ${startDateTime} and cr6ca_expense_date lt ${endDateTime}`;
+}
+
+function parseDateOnly(value: string): [number, number, number] {
+  const dateOnly = value.includes("T") ? value.slice(0, 10) : value;
+  const [year, month, day] = dateOnly.split("-").map(Number);
+  return [year, month, day];
+}
+
+function formatDateOnly(year: number, month: number, day: number): string {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function shiftMonthKey(monthKey: string, monthsToAdd: number): string {
   const [year, month] = monthKey.split("-").map(Number);
-  const nextMonth = month === 12 ? 1 : month + 1;
-  const nextYear = month === 12 ? year + 1 : year;
-  const start = `${year}-${String(month).padStart(2, "0")}-01T00:00:00Z`;
-  const end = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00Z`;
-  return `statecode eq 0 and cr6ca_expense_date ge ${start} and cr6ca_expense_date lt ${end}`;
+  const currentMonthIndex = month - 1;
+  const shiftedMonthIndex = currentMonthIndex + monthsToAdd;
+  const targetYear = year + Math.floor(shiftedMonthIndex / 12);
+  const normalizedMonth = ((shiftedMonthIndex % 12) + 12) % 12;
+  return `${targetYear}-${String(normalizedMonth + 1).padStart(2, "0")}`;
+}
+
+/** Returns expense-month bounds in date-only format: [previous month 26, current month 26). */
+export function getExpenseMonthBounds(monthKey: string): {
+  start: string;
+  endExclusive: string;
+} {
+  const previousMonthKey = shiftMonthKey(monthKey, -1);
+  const [startYear, startMonth] = previousMonthKey.split("-").map(Number);
+  const [endYear, endMonth] = monthKey.split("-").map(Number);
+  return {
+    start: formatDateOnly(startYear, startMonth, EXPENSE_BILLING_CYCLE_ROLLOVER_DAY),
+    endExclusive: formatDateOnly(endYear, endMonth, EXPENSE_BILLING_CYCLE_ROLLOVER_DAY),
+  };
+}
+
+/** Converts a date to the expense month key using the 26→next-month billing cycle. */
+export function expenseMonthKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  const day = date.getDate();
+
+  const targetMonth = day >= EXPENSE_BILLING_CYCLE_ROLLOVER_DAY ? month + 1 : month;
+  const targetDate = new Date(year, targetMonth, 1);
+  return `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Parses an ISO/date-only string and returns its expense month key. */
+export function expenseMonthKeyFromIso(value: string): string {
+  const [year, month, day] = parseDateOnly(value);
+  return expenseMonthKey(new Date(year, month - 1, day));
+}
+
+/** Resolves which date should be displayed for an expense row. */
+export function resolveExpenseDisplayDate(expense: Cr6ca_expenses): string | undefined {
+  const baseDate = expense.cr6ca_expense_date;
+  if (!baseDate) return undefined;
+
+  if (expense.cr6ca_expense_type !== ExpenseType.Parcelada) {
+    return baseDate.includes("T") ? baseDate.slice(0, 10) : baseDate;
+  }
+
+  const installmentNumber = expense.cr6ca_installment_number;
+  if (!installmentNumber || installmentNumber < 1) {
+    return baseDate.includes("T") ? baseDate.slice(0, 10) : baseDate;
+  }
+
+  return addMonthsClamped(
+    baseDate.includes("T") ? baseDate.slice(0, 10) : baseDate,
+    -(installmentNumber - 1)
+  );
 }
 
 /** Generates a UUID for grouping related expenses (fixed/installment series). */
@@ -90,6 +160,24 @@ export function buildInstallmentOccurrences(
     const offset = n - installmentNumber;
     out.push({
       date: addMonthsClamped(baseDate, offset),
+      installmentNumber: n,
+    });
+  }
+  return out;
+}
+
+/**
+ * Builds installment occurrences when `purchaseDate` is the original date of purchase.
+ * Installment 1 happens on the purchase month, installment N on purchase month + (N-1).
+ */
+export function buildInstallmentOccurrencesFromPurchaseDate(
+  purchaseDate: string,
+  totalInstallments: number
+): Array<{ date: string; installmentNumber: number }> {
+  const out: Array<{ date: string; installmentNumber: number }> = [];
+  for (let n = 1; n <= totalInstallments; n++) {
+    out.push({
+      date: addMonthsClamped(purchaseDate, n - 1),
       installmentNumber: n,
     });
   }

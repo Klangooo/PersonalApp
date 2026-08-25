@@ -44,10 +44,7 @@ export function BudgetRemoveCategoryDialog({
     setError(null);
 
     try {
-      await Cr6ca_budgetcategoriesService.update(categoryId, {
-        statecode: 1,
-        statuscode: 2,
-      });
+      await Cr6ca_budgetcategoriesService.delete(categoryId);
       onRemoved();
       onOpenChange(false);
     } catch (e) {
@@ -67,7 +64,8 @@ export function BudgetRemoveCategoryDialog({
           </DialogTitle>
           <DialogDescription>
             Você está prestes a remover <span className="font-medium text-foreground">{categoryName}</span>{" "}
-            do orçamento atual. A categoria será inativada e deixará de aparecer no plano.
+            do orçamento atual. Ela será excluída do plano e, para visualizá-la novamente, use
+            "Adicionar categoria".
           </DialogDescription>
         </DialogHeader>
 

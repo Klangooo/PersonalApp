@@ -2,10 +2,16 @@ import { describe, it, expect } from "vitest";
 import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
 import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import {
+  buildMonthFilter,
+  expenseMonthKey,
+  expenseMonthKeyFromIso,
   ExpenseType,
   buildFixedOccurrences,
   buildInstallmentOccurrences,
+  buildInstallmentOccurrencesFromPurchaseDate,
   generateGroupId,
+  getExpenseMonthBounds,
+  resolveExpenseDisplayDate,
   topCategoryByExpense,
   totalInstallmentsAmount,
 } from "../expense-helpers";
@@ -82,6 +88,43 @@ describe("buildInstallmentOccurrences", () => {
   });
 });
 
+describe("buildInstallmentOccurrencesFromPurchaseDate", () => {
+  it("spreads installments forward from original purchase date", () => {
+    const result = buildInstallmentOccurrencesFromPurchaseDate("2026-02-12", 4);
+    expect(result).toEqual([
+      { date: "2026-02-12", installmentNumber: 1 },
+      { date: "2026-03-12", installmentNumber: 2 },
+      { date: "2026-04-12", installmentNumber: 3 },
+      { date: "2026-05-12", installmentNumber: 4 },
+    ]);
+  });
+});
+
+describe("expense billing cycle helpers", () => {
+  it("maps day 25 to current month and day 26 to next month", () => {
+    expect(expenseMonthKey(new Date(2026, 7, 25))).toBe("2026-08");
+    expect(expenseMonthKey(new Date(2026, 7, 26))).toBe("2026-09");
+  });
+
+  it("builds month bounds using 26th as cutoff", () => {
+    expect(getExpenseMonthBounds("2026-08")).toEqual({
+      start: "2026-07-26",
+      endExclusive: "2026-08-26",
+    });
+  });
+
+  it("builds OData filter using billing-cycle bounds", () => {
+    expect(buildMonthFilter("2026-08")).toBe(
+      "statecode eq 0 and cr6ca_expense_date ge 2026-07-26T00:00:00Z and cr6ca_expense_date lt 2026-08-26T00:00:00Z"
+    );
+  });
+
+  it("parses ISO date and returns expense month key", () => {
+    expect(expenseMonthKeyFromIso("2026-08-26T00:00:00Z")).toBe("2026-09");
+    expect(expenseMonthKeyFromIso("2026-08-25T00:00:00Z")).toBe("2026-08");
+  });
+});
+
 const cat = (id: string, name: string): Cr6ca_categories =>
   ({ cr6ca_categoryid: id, cr6ca_name: name } as Cr6ca_categories);
 
@@ -136,5 +179,26 @@ describe("totalInstallmentsAmount", () => {
 
   it("returns 0 when no installment expenses present", () => {
     expect(totalInstallmentsAmount([exp("a", 10, ExpenseType.Fixa)])).toBe(0);
+  });
+});
+
+describe("resolveExpenseDisplayDate", () => {
+  it("keeps the stored date for non-installment expenses", () => {
+    const variableExpense = {
+      cr6ca_expense_type: ExpenseType.Variavel,
+      cr6ca_expense_date: "2026-08-26T00:00:00Z",
+    } as Cr6ca_expenses;
+    expect(resolveExpenseDisplayDate(variableExpense)).toBe("2026-08-26");
+  });
+
+  it("shows original purchase date for installments", () => {
+    const installment = {
+      cr6ca_expense_type: ExpenseType.Parcelada,
+      cr6ca_installment_number: 7,
+      cr6ca_total_installments: 10,
+      cr6ca_expense_date: "2026-08-12T00:00:00Z",
+    } as Cr6ca_expenses;
+
+    expect(resolveExpenseDisplayDate(installment)).toBe("2026-02-12");
   });
 });

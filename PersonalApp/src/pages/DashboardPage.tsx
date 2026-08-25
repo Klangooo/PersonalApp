@@ -36,6 +36,11 @@ import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsServ
 import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import { DynamicIcon } from "@/lib/icon";
 import { CANONICAL_BUDGET_NAME, resolveCanonicalBudget } from "@/lib/budget";
+import {
+  expenseMonthKey,
+  expenseMonthKeyFromIso,
+  getExpenseMonthBounds,
+} from "@/lib/expense-helpers";
 import { cn, formatBRL, formatDateBR, monthKey } from "@/lib/utils";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
@@ -53,21 +58,13 @@ function buildIncomeMonthFilter(ym: string): string {
   return `statecode eq 0 and cr6ca_income_date ge ${start} and cr6ca_income_date lt ${end}`;
 }
 
-/** ISO string of the first day of `n` months before the current month */
-function firstDayNMonthsAgo(n: number): string {
-  const d = new Date();
-  d.setDate(1);
-  d.setMonth(d.getMonth() - n);
-  d.setHours(0, 0, 0, 0);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01T00:00:00Z`;
-}
-
 /** ["2025-12", "2026-01", ..., "2026-05"] — current month is last */
-function last6MonthKeys(): string[] {
+function last6MonthKeys(referenceMonthKey: string): string[] {
+  const [referenceYear, referenceMonth] = referenceMonthKey.split("-").map(Number);
+  const referenceDate = new Date(referenceYear, referenceMonth - 1, 1);
   const keys: string[] = [];
-  const now = new Date();
   for (let i = 5; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - i, 1);
     keys.push(monthKey(d));
   }
   return keys;
@@ -93,16 +90,16 @@ export default function DashboardPage() {
   const [positions, setPositions] = useState<Cr6ca_positions[]>([]);
   const [goals, setGoals] = useState<Cr6ca_goals[]>([]);
 
-  const currentMonthKey = monthKey(new Date());
+  const currentExpenseMonthKey = expenseMonthKey(new Date());
+  const expenseMonthKeys6 = last6MonthKeys(currentExpenseMonthKey);
+  const { start: sixMonthsAgoStart } = getExpenseMonthBounds(expenseMonthKeys6[0]);
   useEffect(() => {
     async function load() {
       setLoading(true);
 
-      const sixMonthsAgoStart = firstDayNMonthsAgo(5);
-
       const [expRes, incRes, budgetAllowedRes, catRes, posRes, goalRes] = await Promise.all([
         Cr6ca_expensesService.getAll({
-          filter: `statecode eq 0 and cr6ca_expense_date ge ${sixMonthsAgoStart}`,
+          filter: `statecode eq 0 and cr6ca_expense_date ge ${sixMonthsAgoStart}T00:00:00Z`,
           select: [
             "cr6ca_expenseid",
             "cr6ca_name",
@@ -113,7 +110,7 @@ export default function DashboardPage() {
           orderBy: ["cr6ca_expense_date desc"],
         }),
         Cr6ca_incomesService.getAll({
-          filter: buildIncomeMonthFilter(currentMonthKey),
+          filter: buildIncomeMonthFilter(monthKey(new Date())),
           select: ["cr6ca_incomeid", "cr6ca_amount", "cr6ca_income_date"],
         }),
         (async (): Promise<number | null> => {
@@ -182,7 +179,7 @@ export default function DashboardPage() {
 
   const expensesThisMonth = expenses6m.filter((e) => {
     if (!e.cr6ca_expense_date) return false;
-    return monthKey(new Date(e.cr6ca_expense_date)) === currentMonthKey;
+    return expenseMonthKeyFromIso(e.cr6ca_expense_date) === currentExpenseMonthKey;
   });
 
   const categoryMap = new Map(categories.map((c) => [c.cr6ca_categoryid, c]));
@@ -262,24 +259,23 @@ export default function DashboardPage() {
   };
 
   // ── Bar: expenses by month (last 6 months) ────────────────────────────────
-  const monthKeys6 = last6MonthKeys();
   const spendByMonth = new Map<string, number>();
-  for (const mk of monthKeys6) spendByMonth.set(mk, 0);
+  for (const mk of expenseMonthKeys6) spendByMonth.set(mk, 0);
 
   for (const e of expenses6m) {
     if (!e.cr6ca_expense_date) continue;
-    const mk = monthKey(new Date(e.cr6ca_expense_date));
+    const mk = expenseMonthKeyFromIso(e.cr6ca_expense_date);
     if (spendByMonth.has(mk)) {
       spendByMonth.set(mk, (spendByMonth.get(mk) ?? 0) + (e.cr6ca_amount ?? 0));
     }
   }
 
   const barData = {
-    labels: monthKeys6.map(monthLabel),
+    labels: expenseMonthKeys6.map(monthLabel),
     datasets: [
       {
         label: "Gastos (R$)",
-        data: monthKeys6.map((mk) => spendByMonth.get(mk) ?? 0),
+        data: expenseMonthKeys6.map((mk) => spendByMonth.get(mk) ?? 0),
         backgroundColor: "#3b82f6",
         borderRadius: 4,
       },

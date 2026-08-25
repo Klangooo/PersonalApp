@@ -33,6 +33,8 @@
 | 2026-08-12 | `power-apps refresh-data-source -n <name>` substitui `power-apps generate` | O CLI v0.11.0 usa `refresh-data-source` (não `generate`) para regenerar models/services do Dataverse |
 | 2026-08-12 | Lookup criado via RelationshipDefinitions gera campo com SchemaName conforme `Lookup.SchemaName` | O campo de leitura no model será `_<schemaName_lowercase>_value`; o bind para create/update usa `"<schemaName>@odata.bind"` |
 | 2026-08-12 | `cr6ca_daily_change` e `cr6ca_daily_change_pct` não criados em positions (erro metadata do campo existente `cr6ca_Last_Updated`) | Campos com SchemaName em mixed case causam falha ao adicionar novos atributos à mesma tabela; workaround: campos declarados como opcionais no model e acessados via `as unknown as Record<string,unknown>` |
+| 2026-08-22 | Regra de duplicidade na importação CSV de despesas: mesmo valor + mesma data | Critério definido pelo usuário para reduzir falsos positivos e alinhar revisão manual |
+| 2026-08-22 | Competência mensal de despesas usa ciclo 26..25 e parceladas exibem data original da compra | Reflete fechamento real da fatura e mantém contexto de quando a compra foi realizada |
 
 ## Blockers
 

@@ -26,7 +26,7 @@ import {
   groupSpentByCategory,
   resolveCanonicalBudget,
 } from "@/lib/budget";
-import { monthKey } from "@/lib/utils";
+import { expenseMonthKey, getExpenseMonthBounds } from "@/lib/expense-helpers";
 
 const BUDGET_SELECT = [
   "cr6ca_budgetid",
@@ -63,17 +63,6 @@ const EXPENSE_SELECT = [
   "cr6ca_expense_date",
 ] as const;
 
-function getMonthBounds(selectedMonth: string): { start: string; end: string } {
-  const [year, month] = selectedMonth.split("-").map(Number);
-  const nextMonth = month === 12 ? 1 : month + 1;
-  const nextYear = month === 12 ? year + 1 : year;
-
-  return {
-    start: `${year}-${String(month).padStart(2, "0")}-01T00:00:00Z`,
-    end: `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00Z`,
-  };
-}
-
 function deleteRecordKey<T extends Record<string, string | boolean | null | undefined>>(
   record: T,
   key: string
@@ -95,7 +84,7 @@ function filterExpenseCategories(categories: Cr6ca_categories[]): Cr6ca_categori
 }
 
 export default function BudgetPage() {
-  const [selectedMonth, setSelectedMonth] = useState<string>(monthKey(new Date()));
+  const [selectedMonth, setSelectedMonth] = useState<string>(expenseMonthKey(new Date()));
 
   const [categories, setCategories] = useState<Cr6ca_categories[]>([]);
   const [budgetPlan, setBudgetPlan] = useState<Cr6ca_budgets | null>(null);
@@ -241,10 +230,12 @@ export default function BudgetPage() {
       setExpensesError(null);
 
       try {
-        const { start, end } = getMonthBounds(selectedMonth);
+        const { start, endExclusive } = getExpenseMonthBounds(selectedMonth);
 
         const result = await Cr6ca_expensesService.getAll({
-          filter: `statecode eq 0 and cr6ca_expense_date ge ${start} and cr6ca_expense_date lt ${end}`,
+          filter:
+            `statecode eq 0 and cr6ca_expense_date ge ${start}T00:00:00Z ` +
+            `and cr6ca_expense_date lt ${endExclusive}T00:00:00Z`,
           select: [...EXPENSE_SELECT],
         });
 
@@ -430,12 +421,13 @@ export default function BudgetPage() {
       return;
     }
 
-    let plan = budgetPlan;
+    if (budgetPlan) {
+      return;
+    }
+
+    const plan = await ensureCanonicalBudgetPlan();
     if (!plan) {
-      plan = await ensureCanonicalBudgetPlan();
-      if (!plan) {
-        return;
-      }
+      return;
     }
 
     const budgetCategoryByCategoryId = new Map(

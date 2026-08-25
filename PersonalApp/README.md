@@ -98,3 +98,14 @@ npx power-apps push
 ```
 
 > Observação: esse workaround desabilita validação TLS nessa execução e deve ser usado apenas quando o erro de certificado bloquear o deploy.
+
+## Importação de fatura CSV (despesas parceladas)
+
+- Ao importar uma linha marcada como parcelada (`N de M`), o app gera automaticamente todas as parcelas da compra (da `1` até a `M`), distribuídas mês a mês.
+- A descrição de cada linha pode ser editada antes da importação (o valor inicial vem do CSV).
+- Antes de importar, o app valida possíveis duplicidades de parcelas já cadastradas com base em:
+  - valor da parcela,
+  - proximidade da data da parcela,
+  - número da parcela e total de parcelas,
+  - e similaridade da descrição (quando aplicável).
+- Quando há possível duplicidade, a linha fica sinalizada e exige confirmação explícita do usuário (`Importar mesmo assim`) antes da gravação.

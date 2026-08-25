@@ -24,8 +24,16 @@ import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
 import { DynamicIcon } from "@/lib/icon";
-import { formatBRL, formatDateBR, monthKey } from "@/lib/utils";
-import { buildMonthFilter, ExpenseType, topCategoryByExpense, totalInstallmentsAmount, typeLabel } from "@/lib/expense-helpers";
+import { formatBRL, formatDateBR } from "@/lib/utils";
+import {
+  buildMonthFilter,
+  expenseMonthKey,
+  ExpenseType,
+  resolveExpenseDisplayDate,
+  topCategoryByExpense,
+  totalInstallmentsAmount,
+  typeLabel,
+} from "@/lib/expense-helpers";
 import { ExpenseFormDialog } from "@/components/expenses/ExpenseFormDialog";
 import { DeleteExpenseDialog } from "@/components/expenses/DeleteExpenseDialog";
 import { ImportExpensesDialog } from "@/components/expenses/ImportExpensesDialog";
@@ -51,7 +59,7 @@ export default function ExpensesPage() {
   const [refreshKey, setRefreshKey] = useState(0);
 
   // Filters
-  const [filterMonth, setFilterMonth] = useState<string>(monthKey(new Date()));
+  const [filterMonth, setFilterMonth] = useState<string>(expenseMonthKey(new Date()));
   const [filterCategory, setFilterCategory] = useState<string>("all");
   const [filterType, setFilterType] = useState<string>("all");
 
@@ -277,13 +285,12 @@ export default function ExpensesPage() {
                   );
                   const isParcelada =
                     expense.cr6ca_expense_type === ExpenseType.Parcelada;
+                  const displayDate = resolveExpenseDisplayDate(expense);
 
                   return (
                     <TableRow key={expense.cr6ca_expenseid}>
                       <TableCell>
-                        {expense.cr6ca_expense_date
-                          ? formatDateBR(expense.cr6ca_expense_date)
-                          : "—"}
+                        {displayDate ? formatDateBR(displayDate) : "—"}
                       </TableCell>
 
                       <TableCell>{expense.cr6ca_name ?? "—"}</TableCell>
