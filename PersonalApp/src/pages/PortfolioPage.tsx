@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Chart as ChartJS, ArcElement, Tooltip, Legend } from "chart.js";
+import { RefreshCw } from "lucide-react";
 import type { Cr6ca_alloc_categories } from "@/generated/models/Cr6ca_alloc_categoriesModel";
 import type { Cr6ca_assets } from "@/generated/models/Cr6ca_assetsModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
@@ -8,6 +9,7 @@ import { Cr6ca_alloc_categoriesService } from "@/generated/services/Cr6ca_alloc_
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
 import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
 import { Cr6ca_rf_contributionsService } from "@/generated/services/Cr6ca_rf_contributionsService";
+import { Button } from "@/components/ui/button";
 import { AssetFormDialog } from "@/components/portfolio/AssetFormDialog";
 import { RfContributionFormDialog } from "@/components/portfolio/RfContributionFormDialog";
 import { AllocCategoryFormDialog } from "@/components/portfolio/AllocCategoryFormDialog";
@@ -15,6 +17,7 @@ import { PortfolioKPIs } from "@/components/portfolio/PortfolioKPIs";
 import { AllocationCard } from "@/components/portfolio/AllocationCard";
 import { CategoryAssetList } from "@/components/portfolio/CategoryAssetList";
 import { RedistributionModal } from "@/components/portfolio/RedistributionModal";
+import { refreshQuotesAndYields } from "@/lib/quotes-service";
 import {
   AssetType,
   calcRfAssetSummary,
@@ -71,6 +74,33 @@ export default function PortfolioPage() {
   const [editingCategory, setEditingCategory] = useState<Cr6ca_alloc_categories | null>(null);
 
   const [redistributionOpen, setRedistributionOpen] = useState(false);
+
+  // Quotes refresh state
+  const [refreshingQuotes, setRefreshingQuotes] = useState(false);
+  const [refreshStatusMessage, setRefreshStatusMessage] = useState<string | null>(null);
+
+  async function handleRefreshQuotes() {
+    setRefreshingQuotes(true);
+    setRefreshStatusMessage("Atualizando cotações e rendimentos...");
+    try {
+      const res = await refreshQuotesAndYields(assets, positions, rfContributions);
+      if (res.success) {
+        setRefreshStatusMessage(
+          `Atualização concluída: ${res.updatedPositionsCount} cotação(ões) e ${res.updatedContributionsCount} rendimento(s) atualizados.`,
+        );
+      } else {
+        setRefreshStatusMessage(
+          `Atualização parcial: ${res.updatedPositionsCount} cotação(ões), ${res.updatedContributionsCount} rendimento(s). Avisos: ${res.errors.join(", ")}`,
+        );
+      }
+      setRefreshKey((k) => k + 1);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Erro ao atualizar cotações.";
+      setRefreshStatusMessage(`Erro: ${msg}`);
+    } finally {
+      setRefreshingQuotes(false);
+    }
+  }
 
   useEffect(() => {
     async function load() {
@@ -214,7 +244,37 @@ export default function PortfolioPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Carteira de Investimentos</h1>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold">Carteira de Investimentos</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Acompanhe seus ativos, metas de alocação e rentabilidade.
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRefreshQuotes}
+          disabled={refreshingQuotes || loading}
+          className="inline-flex items-center gap-2 self-start sm:self-auto"
+        >
+          <RefreshCw className={`h-4 w-4 ${refreshingQuotes ? "animate-spin" : ""}`} />
+          {refreshingQuotes ? "Atualizando..." : "Atualizar Cotações"}
+        </Button>
+      </div>
+
+      {refreshStatusMessage && (
+        <div className="p-3 text-xs rounded-md bg-muted text-muted-foreground border flex items-center justify-between">
+          <span>{refreshStatusMessage}</span>
+          <button
+            type="button"
+            className="text-xs font-semibold underline ml-2"
+            onClick={() => setRefreshStatusMessage(null)}
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <p className="text-muted-foreground">Carregando...</p>

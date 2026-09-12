@@ -102,5 +102,12 @@ export const dataSourcesInfo = {
     "primaryKey": "cr6ca_rf_contributionid",
     "dataSourceType": "Dataverse",
     "apis": {}
+  },
+  "cr6ca_wealthadjustments": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_wealthadjustmentid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
   }
 };

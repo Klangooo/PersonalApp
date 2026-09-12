@@ -5,6 +5,7 @@ import ExpensesPage from "@/pages/ExpensesPage";
 import IncomePage from "@/pages/IncomePage";
 import BudgetPage from "@/pages/BudgetPage";
 import PortfolioPage from "@/pages/PortfolioPage";
+import AccumulatedWealthPage from "@/pages/AccumulatedWealthPage";
 import GoalsPage from "@/pages/GoalsPage";
 import TemplatesPage from "@/pages/TemplatesPage";
 import SettingsPage from "@/pages/SettingsPage";
@@ -19,6 +20,7 @@ const router = createHashRouter([
       { path: "income", element: <IncomePage /> },
       { path: "budget", element: <BudgetPage /> },
       { path: "portfolio", element: <PortfolioPage /> },
+      { path: "wealth", element: <AccumulatedWealthPage /> },
       { path: "goals", element: <GoalsPage /> },
       { path: "templates", element: <TemplatesPage /> },
       { path: "settings", element: <SettingsPage /> },

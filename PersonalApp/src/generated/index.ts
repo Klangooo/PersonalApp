@@ -19,6 +19,7 @@ export * as Cr6ca_positionsModel from './models/Cr6ca_positionsModel';
 export * as Cr6ca_receivableinstallmentsModel from './models/Cr6ca_receivableinstallmentsModel';
 export * as Cr6ca_receivablesModel from './models/Cr6ca_receivablesModel';
 export * as Cr6ca_rf_contributionsModel from './models/Cr6ca_rf_contributionsModel';
+export * as Cr6ca_wealthadjustmentsModel from './models/Cr6ca_wealthadjustmentsModel';
 
 // Services
 export * from './services/Cr6ca_alloc_categoriesService';
@@ -35,3 +36,4 @@ export * from './services/Cr6ca_positionsService';
 export * from './services/Cr6ca_receivableinstallmentsService';
 export * from './services/Cr6ca_receivablesService';
 export * from './services/Cr6ca_rf_contributionsService';
+export * from './services/Cr6ca_wealthadjustmentsService';

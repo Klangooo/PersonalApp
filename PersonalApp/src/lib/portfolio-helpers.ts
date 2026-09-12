@@ -165,6 +165,67 @@ export function calcRfAssetSummary(
   return { totalPrincipal, totalCurrentValue, totalProfitLoss, totalProfitLossPct };
 }
 
+export interface CalcRfValueParams {
+  principal: number;
+  contributionDate?: string;
+  indexer?: number;
+  rate?: number;
+  cdiDailyRate?: number;
+  selicDailyRate?: number;
+  ipcaMonthlyRate?: number;
+  targetDate?: Date;
+}
+
+export function calcUpdatedRfValue(params: CalcRfValueParams): number {
+  const {
+    principal,
+    contributionDate,
+    indexer = RfIndexer.CDI,
+    rate = 100,
+    cdiDailyRate = 0.05166,
+    selicDailyRate = 0.05166,
+    ipcaMonthlyRate = 0.35,
+    targetDate = new Date(),
+  } = params;
+
+  if (principal <= 0) return 0;
+  if (!contributionDate) return principal;
+
+  const startDate = new Date(contributionDate);
+  if (isNaN(startDate.getTime())) return principal;
+
+  const diffMs = targetDate.getTime() - startDate.getTime();
+  const daysElapsed = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+  if (daysElapsed === 0) return principal;
+
+  const rateFactor = (rate || 100) / 100;
+  let multiplier = 1;
+
+  if (indexer === RfIndexer.CDI) {
+    const dailyRate = (cdiDailyRate / 100) * rateFactor;
+    multiplier = Math.pow(1 + dailyRate, daysElapsed);
+  } else if (indexer === RfIndexer.SELIC) {
+    const dailyRate = (selicDailyRate / 100) * rateFactor;
+    multiplier = Math.pow(1 + dailyRate, daysElapsed);
+  } else if (indexer === RfIndexer.IPCA) {
+    const monthlyIpca = ipcaMonthlyRate / 100;
+    const fixedAnnualRate = (rate || 0) / 100;
+    const dailyFixedRate = Math.pow(1 + fixedAnnualRate, 1 / 252) - 1;
+    const ipcaFactor = Math.pow(1 + monthlyIpca, daysElapsed / 30);
+    const fixedFactor = Math.pow(1 + dailyFixedRate, daysElapsed);
+    multiplier = ipcaFactor * fixedFactor;
+  } else if (indexer === RfIndexer.TaxaFixa) {
+    const fixedAnnualRate = (rate || 0) / 100;
+    const dailyFixedRate = Math.pow(1 + fixedAnnualRate, 1 / 252) - 1;
+    multiplier = Math.pow(1 + dailyFixedRate, daysElapsed);
+  } else {
+    const dailyRate = (cdiDailyRate / 100) * rateFactor;
+    multiplier = Math.pow(1 + dailyRate, daysElapsed);
+  }
+
+  return Number((principal * multiplier).toFixed(2));
+}
+
 export function isStalePrice(lastUpdated: string | undefined): boolean {
   if (!lastUpdated) return true;
   const diffMs = Date.now() - new Date(lastUpdated).getTime();

@@ -8,6 +8,7 @@ const titles: Record<string, string> = {
   "/income": "Receitas",
   "/budget": "Orçamento",
   "/portfolio": "Carteira",
+  "/wealth": "Patrimônio",
   "/goals": "Metas",
   "/templates": "Templates",
   "/settings": "Configurações",

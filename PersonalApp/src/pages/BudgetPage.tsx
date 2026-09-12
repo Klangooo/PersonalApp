@@ -21,7 +21,6 @@ import { BudgetPlanGrid } from "@/components/budget/BudgetPlanGrid";
 import { BudgetRemoveCategoryDialog } from "@/components/budget/BudgetRemoveCategoryDialog";
 import { BudgetSummaryStrip } from "@/components/budget/BudgetSummaryStrip";
 import { BudgetUnplannedSummaryCard } from "@/components/budget/BudgetUnplannedSummaryCard";
-import { AddAmountDialog } from "@/components/goals/AddAmountDialog";
 import { BudgetGoalCard } from "@/components/goals/BudgetGoalCard";
 import {
   CANONICAL_BUDGET_NAME,
@@ -30,7 +29,7 @@ import {
   groupSpentByCategory,
   resolveCanonicalBudget,
 } from "@/lib/budget";
-import { GoalStatus } from "@/lib/goal-helpers";
+import { GoalStatus, parseGoalNotes, serializeGoalNotes } from "@/lib/goal-helpers";
 import { expenseMonthKey, getExpenseMonthBounds } from "@/lib/expense-helpers";
 
 const BUDGET_SELECT = [
@@ -75,6 +74,7 @@ const GOALS_SELECT = [
   "cr6ca_current_amount",
   "cr6ca_target_date",
   "cr6ca_status",
+  "cr6ca_notes",
 ] as const;
 
 function deleteRecordKey<T extends Record<string, string | boolean | null | undefined>>(
@@ -124,7 +124,6 @@ export default function BudgetPage() {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [removeDialogBudgetCategory, setRemoveDialogBudgetCategory] =
     useState<Cr6ca_budgetcategories | null>(null);
-  const [goalAdjustment, setGoalAdjustment] = useState<{ goal: Cr6ca_goals; mode: "add" | "subtract" } | null>(null);
 
   const [draftAllocations, setDraftAllocations] = useState<Record<string, string>>({});
   const [allocationErrors, setAllocationErrors] = useState<Record<string, string | null>>({});
@@ -361,10 +360,21 @@ export default function BudgetPage() {
     [budgetCards]
   );
 
-  const plannedTotal = useMemo(
+  const categoriesPlannedTotal = useMemo(
     () => activeBudgetCards.reduce((total, card) => total + card.allocated, 0),
     [activeBudgetCards]
   );
+
+  const goalsPlannedTotal = useMemo(
+    () =>
+      goals.reduce(
+        (total, goal) => total + parseGoalNotes(goal.cr6ca_notes).monthlyAllocation,
+        0
+      ),
+    [goals]
+  );
+
+  const plannedTotal = categoriesPlannedTotal + goalsPlannedTotal;
 
   const spentTotal = useMemo(
     () => expenses.reduce((total, expense) => total + (expense.cr6ca_amount ?? 0), 0),
@@ -624,35 +634,20 @@ export default function BudgetPage() {
     setPlanRefreshKey((current) => current + 1);
   }
 
-  function handleAdjustGoal(goal: Cr6ca_goals, mode: "add" | "subtract") {
-    setGoalAdjustment({ goal, mode });
-  }
+  async function handleGoalAllocation(goal: Cr6ca_goals, value: number) {
+    const parsedData = parseGoalNotes(goal.cr6ca_notes);
+    const newNotes = serializeGoalNotes(value, parsedData.notes);
 
-  async function handleConfirmGoalAdjustment(valueDelta: number) {
-    if (!goalAdjustment) return;
-    const current = goalAdjustment.goal.cr6ca_current_amount ?? 0;
-    const nextCurrent =
-      goalAdjustment.mode === "subtract"
-        ? Math.max(0, current - valueDelta)
-        : current + valueDelta;
-    const target = goalAdjustment.goal.cr6ca_target_amount ?? 0;
     const updateData: Partial<Cr6ca_goals> = {
-      cr6ca_current_amount: nextCurrent,
+      cr6ca_notes: newNotes ?? "",
     };
-    if (target > 0 && nextCurrent >= target) {
-      updateData.cr6ca_status = GoalStatus.Concluida as Cr6ca_goals["cr6ca_status"];
-    } else if (goalAdjustment.goal.cr6ca_status === GoalStatus.Concluida) {
-      updateData.cr6ca_status = GoalStatus.Ativa as Cr6ca_goals["cr6ca_status"];
+
+    const res = await Cr6ca_goalsService.update(goal.cr6ca_goalid, updateData as any);
+    if (!res.success) {
+      throw new Error(res.error?.message ?? "Erro ao atualizar a alocação da meta.");
     }
 
-    const res = await Cr6ca_goalsService.update(goalAdjustment.goal.cr6ca_goalid, updateData as any);
-    if (res.success) {
-      setGoalAdjustment(null);
-      setGoalRefreshKey((currentKey) => currentKey + 1);
-      return;
-    }
-
-    throw new Error(res.error?.message ?? "Erro ao atualizar a meta.");
+    setGoalRefreshKey((currentKey) => currentKey + 1);
   }
 
   async function handleOpenAddCategoryDialog() {
@@ -754,11 +749,9 @@ export default function BudgetPage() {
 
       <BudgetSummaryStrip planned={plannedTotal} spent={spentTotal} remaining={summaryRemaining} />
 
-      <Card>
-        <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle>Metas do Orçamento</CardTitle>
-        </CardHeader>
-        <CardContent>
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold">Metas</h2>
           {goalsLoading ? (
             <p className="text-sm text-muted-foreground">Carregando metas...</p>
           ) : goalsError ? (
@@ -768,49 +761,56 @@ export default function BudgetPage() {
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {goals.map((goal) => (
-                <BudgetGoalCard key={goal.cr6ca_goalid} goal={goal} onAdjust={handleAdjustGoal} />
+                <BudgetGoalCard
+                  key={goal.cr6ca_goalid}
+                  goal={goal}
+                  onAllocate={handleGoalAllocation}
+                />
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
 
-      {planLoading && budgetCards.length === 0 ? (
-        <Card>
-          <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            Carregando plano de orçamento...
-          </CardContent>
-        </Card>
-      ) : showEmptyState ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{budgetPlan ? "Plano sem categorias" : "Nenhum plano cadastrado"}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">
-              {budgetPlan
-                ? "Adicione a primeira categoria ao plano para começar."
-                : "O plano padrão ainda não existe. Adicione a primeira categoria para criá-lo."}
-            </p>
-            <Button onClick={handleOpenAddCategoryDialog} disabled={!canAddCategory}>
-              Adicionar categoria
-            </Button>
-          </CardContent>
-        </Card>
-      ) : (
-        <BudgetPlanGrid
-          cards={budgetCards}
-          allocationValues={draftAllocations}
-          autoFocusBudgetCategoryId={pendingFocusBudgetCategoryId}
-          errorByBudgetCategoryId={allocationErrors}
-          savingByBudgetCategoryId={savingCategoryIds}
-          onAllocationChange={(card, value) => handleAllocationChange(card.budgetCategoryId, value)}
-          onAllocationFocus={(card) => handleAllocationFocus(card.budgetCategoryId)}
-          onEdit={handleAllocationBlur}
-          onRemove={(card) => handleRemoveCategory(card.budgetCategoryId)}
-        />
-      )}
+        <div className="space-y-2">
+          <h2 className="text-lg font-semibold">Categorias</h2>
+          {planLoading && budgetCards.length === 0 ? (
+            <Card>
+              <CardContent className="flex items-center gap-3 py-8 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Carregando plano de orçamento...
+              </CardContent>
+            </Card>
+          ) : showEmptyState ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{budgetPlan ? "Plano sem categorias" : "Nenhum plano cadastrado"}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {budgetPlan
+                    ? "Adicione a primeira categoria ao plano para começar."
+                    : "O plano padrão ainda não existe. Adicione a primeira categoria para criá-lo."}
+                </p>
+                <Button onClick={handleOpenAddCategoryDialog} disabled={!canAddCategory}>
+                  Adicionar categoria
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <BudgetPlanGrid
+              cards={budgetCards}
+              allocationValues={draftAllocations}
+              autoFocusBudgetCategoryId={pendingFocusBudgetCategoryId}
+              errorByBudgetCategoryId={allocationErrors}
+              savingByBudgetCategoryId={savingCategoryIds}
+              onAllocationChange={(card, value) => handleAllocationChange(card.budgetCategoryId, value)}
+              onAllocationFocus={(card) => handleAllocationFocus(card.budgetCategoryId)}
+              onEdit={handleAllocationBlur}
+              onRemove={(card) => handleRemoveCategory(card.budgetCategoryId)}
+            />
+          )}
+        </div>
+      </div>
 
       <BudgetUnplannedSummaryCard amount={unplannedTotal} />
 
@@ -831,18 +831,6 @@ export default function BudgetPage() {
         }}
         budgetCategory={removeDialogBudgetCategory}
         onRemoved={handleRemovedCategory}
-      />
-
-      <AddAmountDialog
-        open={goalAdjustment != null}
-        onOpenChange={(open) => {
-          if (!open) setGoalAdjustment(null);
-        }}
-        goalName={goalAdjustment?.goal.cr6ca_name ?? ""}
-        currentAmount={goalAdjustment?.goal.cr6ca_current_amount ?? 0}
-        targetAmount={goalAdjustment?.goal.cr6ca_target_amount ?? 0}
-        mode={goalAdjustment?.mode ?? "add"}
-        onConfirm={handleConfirmGoalAdjustment}
       />
     </div>
   );

@@ -14,7 +14,7 @@ import {
 import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import { formatBRL, formatDateBR } from "@/lib/utils";
-import { GoalStatus, statusLabel, statusVariant } from "@/lib/goal-helpers";
+import { GoalStatus, parseGoalNotes, statusLabel, statusVariant } from "@/lib/goal-helpers";
 import { GoalFormDialog } from "@/components/goals/GoalFormDialog";
 import { AddAmountDialog } from "@/components/goals/AddAmountDialog";
 
@@ -297,11 +297,11 @@ export default function GoalsPage() {
                   </p>
                 )}
 
-                {goal.cr6ca_notes && (
+                {parseGoalNotes(goal.cr6ca_notes).notes ? (
                   <p className="text-xs text-muted-foreground line-clamp-2">
-                    {goal.cr6ca_notes}
+                    {parseGoalNotes(goal.cr6ca_notes).notes}
                   </p>
-                )}
+                ) : null}
               </CardContent>
 
               <CardFooter className="flex gap-2 pt-2">

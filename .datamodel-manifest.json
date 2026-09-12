@@ -131,5 +131,17 @@
         }
       }
     ]
+  },
+  "cr6ca_wealthadjustment": {
+    "entitySetName": "cr6ca_wealthadjustments",
+    "primaryId": "cr6ca_wealthadjustmentid",
+    "primaryName": "cr6ca_name",
+    "columns": {
+      "cr6ca_name": { "type": "string", "required": true, "maxLength": 120, "primaryName": true },
+      "cr6ca_amount": { "type": "money", "required": true },
+      "cr6ca_direction": { "type": "choice", "required": true },
+      "cr6ca_effective_date": { "type": "datetime", "required": true, "format": "date-only", "behavior": "user-local" },
+      "cr6ca_notes": { "type": "memo", "required": false, "maxLength": 2000 }
+    }
   }
 }

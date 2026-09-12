@@ -3,11 +3,75 @@ import {
   CATEGORY_COLOR_PALETTE,
   calcRfContribution,
   calcRfAssetSummary,
+  calcUpdatedRfValue,
   isStalePrice,
   suggestRedistribution,
   nextCategoryColor,
+  RfIndexer,
   type CategoryAllocation,
 } from "../portfolio-helpers";
+
+// ---------------------------------------------------------------------------
+// calcUpdatedRfValue
+// ---------------------------------------------------------------------------
+describe("calcUpdatedRfValue", () => {
+  it("principal <= 0 → retorna 0", () => {
+    expect(calcUpdatedRfValue({ principal: 0, contributionDate: "2026-01-01" })).toBe(0);
+    expect(calcUpdatedRfValue({ principal: -100, contributionDate: "2026-01-01" })).toBe(0);
+  });
+
+  it("sem contributionDate → retorna principal", () => {
+    expect(calcUpdatedRfValue({ principal: 1000 })).toBe(1000);
+  });
+
+  it("mesma data de aporte (0 dias) → retorna principal", () => {
+    const today = new Date("2026-09-11");
+    expect(
+      calcUpdatedRfValue({ principal: 1000, contributionDate: "2026-09-11", targetDate: today }),
+    ).toBe(1000);
+  });
+
+  it("CDI 100% de taxa por 10 dias → calcula rendimento composto", () => {
+    const targetDate = new Date("2026-09-11");
+    const result = calcUpdatedRfValue({
+      principal: 1000,
+      contributionDate: "2026-09-01",
+      indexer: RfIndexer.CDI,
+      rate: 100,
+      cdiDailyRate: 0.05, // 0.05% per day
+      targetDate,
+    });
+    // 1000 * (1.0005)^10 = 1005.01
+    expect(result).toBeGreaterThan(1000);
+    expect(result).toBeCloseTo(1005.01, 1);
+  });
+
+  it("SELIC 110% por 10 dias → aplica fator de taxa corretamente", () => {
+    const targetDate = new Date("2026-09-11");
+    const result = calcUpdatedRfValue({
+      principal: 1000,
+      contributionDate: "2026-09-01",
+      indexer: RfIndexer.SELIC,
+      rate: 110,
+      selicDailyRate: 0.05,
+      targetDate,
+    });
+    // 1000 * (1 + 0.0005 * 1.1)^10 = 1005.51
+    expect(result).toBeGreaterThan(1005.01);
+  });
+
+  it("TaxaFixa 12% a.a. → calcula valor acumulado", () => {
+    const targetDate = new Date("2026-09-11");
+    const result = calcUpdatedRfValue({
+      principal: 1000,
+      contributionDate: "2026-01-01",
+      indexer: RfIndexer.TaxaFixa,
+      rate: 12,
+      targetDate,
+    });
+    expect(result).toBeGreaterThan(1000);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // calcRfContribution

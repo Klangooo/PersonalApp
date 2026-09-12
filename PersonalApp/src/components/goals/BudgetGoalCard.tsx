@@ -1,15 +1,15 @@
-import { ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import { formatBRL } from "@/lib/utils";
-import { statusLabel, statusVariant } from "@/lib/goal-helpers";
+import { parseGoalNotes, statusLabel, statusVariant } from "@/lib/goal-helpers";
 
 interface Props {
   goal: Cr6ca_goals;
-  onAdjust: (goal: Cr6ca_goals, mode: "add" | "subtract") => void;
+  onAllocate?: (goal: Cr6ca_goals, value: number) => Promise<void> | void;
 }
 
 function daysRemaining(dateStr?: string): number | null {
@@ -19,13 +19,52 @@ function daysRemaining(dateStr?: string): number | null {
   return Math.ceil((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-export function BudgetGoalCard({ goal, onAdjust }: Props) {
+export function BudgetGoalCard({ goal, onAllocate }: Props) {
+  const initialAllocation = parseGoalNotes(goal.cr6ca_notes).monthlyAllocation;
+  const [draftAmount, setDraftAmount] = useState(initialAllocation ? String(initialAllocation) : "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const alloc = parseGoalNotes(goal.cr6ca_notes).monthlyAllocation;
+    setDraftAmount(alloc ? String(alloc) : "");
+    setError(null);
+  }, [goal.cr6ca_notes, goal.cr6ca_goalid]);
+
   const current = goal.cr6ca_current_amount ?? 0;
   const target = goal.cr6ca_target_amount ?? 0;
   const progress = target > 0 ? Math.min((current / target) * 100, 100) : 0;
   const remaining = Math.max(target - current, 0);
   const days = daysRemaining(goal.cr6ca_target_date);
   const status = Number(goal.cr6ca_status);
+
+  async function handleBlur() {
+    const parsed = Number.parseFloat(draftAmount.replace(",", ".")) || 0;
+    if (parsed < 0) {
+      const alloc = parseGoalNotes(goal.cr6ca_notes).monthlyAllocation;
+      setDraftAmount(alloc ? String(alloc) : "");
+      return;
+    }
+
+    if (parsed === initialAllocation || !onAllocate) {
+      setDraftAmount(parsed ? String(parsed) : "");
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+
+    try {
+      await onAllocate(goal, parsed);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Erro ao salvar o valor alocado.");
+      const alloc = parseGoalNotes(goal.cr6ca_notes).monthlyAllocation;
+      setDraftAmount(alloc ? String(alloc) : "");
+    } finally {
+      setSaving(false);
+    }
+  }
+
 
   return (
     <Card className="flex flex-col">
@@ -34,7 +73,7 @@ export function BudgetGoalCard({ goal, onAdjust }: Props) {
           <div className="min-w-0">
             <CardTitle className="truncate text-lg">{goal.cr6ca_name}</CardTitle>
             <p className="text-sm text-muted-foreground">
-              {formatBRL(current)} de {formatBRL(target)}
+              Meta: {formatBRL(target)}
             </p>
           </div>
           <Badge variant={statusVariant(status)}>{statusLabel(status)}</Badge>
@@ -42,14 +81,29 @@ export function BudgetGoalCard({ goal, onAdjust }: Props) {
         <Progress value={progress} />
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
+        <div className="space-y-2">
+          <label className="text-sm font-medium text-muted-foreground">Alocado no mês</label>
+          <Input
+            type="number"
+            min="0"
+            step="0.01"
+            value={draftAmount}
+            onChange={(event) => setDraftAmount(event.target.value)}
+            onBlur={handleBlur}
+            disabled={saving}
+            placeholder="0,00"
+          />
+          {error ? <p className="text-xs text-red-500">{error}</p> : null}
+        </div>
+
         <div className="grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <p className="text-muted-foreground">Atingido</p>
+            <p className="font-medium">{formatBRL(current)}</p>
+          </div>
           <div>
             <p className="text-muted-foreground">Restante</p>
             <p className="font-medium">{formatBRL(remaining)}</p>
-          </div>
-          <div>
-            <p className="text-muted-foreground">Progresso</p>
-            <p className="font-medium">{progress.toFixed(1)}%</p>
           </div>
           {days != null && (
             <div className="col-span-2">
@@ -59,17 +113,6 @@ export function BudgetGoalCard({ goal, onAdjust }: Props) {
               </p>
             </div>
           )}
-        </div>
-
-        <div className="mt-auto flex gap-2">
-          <Button className="flex-1" variant="outline" onClick={() => onAdjust(goal, "add")}>
-            <ArrowUpRight className="mr-2 h-4 w-4" />
-            Adicionar
-          </Button>
-          <Button className="flex-1" variant="outline" onClick={() => onAdjust(goal, "subtract")}>
-            <ArrowDownLeft className="mr-2 h-4 w-4" />
-            Subtrair
-          </Button>
         </div>
       </CardContent>
     </Card>

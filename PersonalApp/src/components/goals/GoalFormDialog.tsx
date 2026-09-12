@@ -19,7 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
-import { GoalStatus } from "@/lib/goal-helpers";
+import { GoalStatus, parseGoalNotes, serializeGoalNotes } from "@/lib/goal-helpers";
 
 interface GoalFormDialogProps {
   open: boolean;
@@ -53,7 +53,7 @@ export function GoalFormDialog({
           : ""
       );
       setStatus(Number(editing.cr6ca_status ?? GoalStatus.Ativa));
-      setNotes(editing.cr6ca_notes ?? "");
+      setNotes(parseGoalNotes(editing.cr6ca_notes).notes);
     } else {
       setName("");
       setTargetAmount("");
@@ -67,13 +67,18 @@ export function GoalFormDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
+    const existingAllocation = editing
+      ? parseGoalNotes(editing.cr6ca_notes).monthlyAllocation
+      : 0;
+    const serializedNotes = serializeGoalNotes(existingAllocation, notes);
+
     await onSave({
       cr6ca_name: name,
       cr6ca_target_amount: parseFloat(targetAmount),
       cr6ca_current_amount: parseFloat(currentAmount) || 0,
       cr6ca_target_date: targetDate ? new Date(targetDate).toISOString() : undefined,
       cr6ca_status: status as Cr6ca_goals["cr6ca_status"],
-      cr6ca_notes: notes || undefined,
+      cr6ca_notes: serializedNotes ?? "",
     });
     setSaving(false);
   }

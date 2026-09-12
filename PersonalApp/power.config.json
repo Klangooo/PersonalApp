@@ -81,6 +81,11 @@
           "entitySetName": "cr6ca_rf_contributions",
           "logicalName": "cr6ca_rf_contribution",
           "isHidden": false
+        },
+        "fcwealthadjustments": {
+          "entitySetName": "cr6ca_wealthadjustments",
+          "logicalName": "cr6ca_wealthadjustment",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

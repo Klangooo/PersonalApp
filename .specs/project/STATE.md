@@ -35,6 +35,12 @@
 | 2026-08-12 | `cr6ca_daily_change` e `cr6ca_daily_change_pct` não criados em positions (erro metadata do campo existente `cr6ca_Last_Updated`) | Campos com SchemaName em mixed case causam falha ao adicionar novos atributos à mesma tabela; workaround: campos declarados como opcionais no model e acessados via `as unknown as Record<string,unknown>` |
 | 2026-08-22 | Regra de duplicidade na importação CSV de despesas: mesmo valor + mesma data | Critério definido pelo usuário para reduzir falsos positivos e alinhar revisão manual |
 | 2026-08-22 | Competência mensal de despesas usa ciclo 26..25 e parceladas exibem data original da compra | Reflete fechamento real da fatura e mantém contexto de quando a compra foi realizada |
+| 2026-08-25 | Patrimônio Acumulado usará fórmula consolidada com janelas distintas para entradas e despesas | Fórmula definida: Investimentos + Entradas manuais + Receitas/Recebíveis confirmados - Despesas efetivamente pagas - Saídas manuais; receitas no mês calendário (01..fim) e despesas no ciclo 26..25 |
+| 2026-08-25 | Recebíveis confirmados não podem duplicar com receitas realizadas no Patrimônio Acumulado | Parcela confirmada deve contar apenas uma vez via vínculo com receita realizada |
+| 2026-08-25 | Patrimônio Acumulado terá corte inicial de histórico transacional em 2026-07-26 | Inserções anteriores ao ciclo inicial (26/07..25/08 para despesas) não entram no cálculo; investimentos continuam pelo valor atual da carteira |
+| 2026-08-25 | Ajustes manuais de patrimônio persistem em tabela própria `cr6ca_wealthadjustment` | Isola entradas/saídas manuais do domínio de receitas/despesas e simplifica rastreabilidade do total acumulado |
+| 2026-08-25 | Metas (`cr6ca_goals`) integradas ao cálculo de Patrimônio Acumulado | Saldo guardado nas metas ativas compõe o patrimônio total e substitui os cards de topo de entradas/saídas manuais |
+| 2026-08-25 | Gráfico de linha de evolução mensal do patrimônio adicionado | Exibe evolução contínua mês a mês a partir do corte inicial (2026-08) com Chart.js |
 
 ## Blockers
 
