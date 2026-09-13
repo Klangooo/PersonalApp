@@ -107,7 +107,7 @@ export function PositionFormDialog({
     if (form.notes) payload.cr6ca_notes = form.notes;
 
     if (!position) {
-      payload["cr6ca_Asset@odata.bind"] = `/cr6ca_assets(${form.assetId})`;
+      payload["cr6ca_asset@odata.bind"] = `/cr6ca_assets(${form.assetId})`;
     }
 
     const res = position

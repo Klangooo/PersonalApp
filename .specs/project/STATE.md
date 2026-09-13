@@ -48,7 +48,7 @@
 | 2026-09-12 | Campo "Notes" removido do formulário de Ativos (não existe `cr6ca_notes` em `cr6ca_asset`) | Causa raiz do erro `0x80048d19` ao criar ativo; campo nunca existiu nessa tabela (diferente de outras tabelas do app que têm `cr6ca_notes` legítimo) |
 | 2026-09-12 | `RfIndexer` corrigido de valores internos (1-4) para os valores reais do choice `cr6ca_rf_indexer` (200-203) | Bug latente descoberto durante a sessão; sem a correção, salvar/ler RF com indexador diferente do default quebraria silenciosamente |
 | 2026-09-12 | Bug "Failed to fetch" ao atualizar cotações: NÃO é CORS (brapi.dev/BCB SGS retornam `Access-Control-Allow-Origin: *`) | Causa real é a sandbox/CSP do Power Apps Code App, que bloqueia `fetch` direto a APIs externas não registradas como conector; correção requer Power Automate Flow(s) como intermediário |
-| 2026-09-12 | Tentativa de criar Flows via FlowAgent MCP falhou (bug do ambiente) e criação manual via REST direto na tabela `workflow` foi descartada por risco | Ver seção Blockers |
+| 2026-09-13 | Bind de lookup `cr6ca_position.cr6ca_asset` corrigido para usar o nome real da navigation property (`cr6ca_asset`, minúsculo) em vez do SchemaName (`cr6ca_Asset`) | Erro `0x80048d19` ao salvar Ação/FII: Dataverse cria a navigation property da relação com o próprio nome do atributo (minúsculo) nesta tabela, diferente de `cr6ca_rf_contribution.cr6ca_Asset` (maiúsculo) — confirmado via `ManyToOneRelationships` na API de metadados; não há regra fixa de casing entre tabelas, deve-se sempre verificar via metadata |
 
 ## Blockers
 

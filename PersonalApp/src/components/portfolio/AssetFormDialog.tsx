@@ -158,7 +158,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
         ? await Cr6ca_positionsService.update(existingPosition.cr6ca_positionid, positionPayload as never)
         : await Cr6ca_positionsService.create({
             ...positionPayload,
-            "cr6ca_Asset@odata.bind": `/cr6ca_assets(${savedAssetId})`,
+            "cr6ca_asset@odata.bind": `/cr6ca_assets(${savedAssetId})`,
           } as never);
 
       if (!positionRes.success) {

@@ -14,7 +14,7 @@ export const Cr6ca_positionsstatuscode = {
 export type Cr6ca_positionsstatuscode = keyof typeof Cr6ca_positionsstatuscode;
 
 export interface Cr6ca_positionsBase {
-  "cr6ca_Asset@odata.bind"?: string;
+  "cr6ca_asset@odata.bind"?: string;
   cr6ca_average_price?: number;
   cr6ca_current_price?: number;
   cr6ca_daily_change?: number;
