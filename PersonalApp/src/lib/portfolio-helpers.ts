@@ -2,24 +2,22 @@ export const AssetType = {
   Acao: 100000000,
   FII: 100000001,
   RendaFixa: 100000002,
-  Cripto: 100000003,
-  Caixa: 100000004,
 } as const;
 
 export const RfSubType = {
-  Caixinha: 1,
-  TesouroDireto: 2,
-  CDB: 3,
-  LCI: 4,
-  LCA: 5,
-  Outro: 6,
+  Caixinha: 100,
+  TesouroDireto: 101,
+  CDB: 102,
+  LCI: 103,
+  LCA: 104,
+  Outro: 105,
 } as const;
 
 export const RfIndexer = {
-  CDI: 1,
-  SELIC: 2,
-  IPCA: 3,
-  TaxaFixa: 4,
+  CDI: 200,
+  SELIC: 201,
+  IPCA: 202,
+  TaxaFixa: 203,
 } as const;
 
 export interface AssetRow {
@@ -92,10 +90,6 @@ export function assetTypeLabel(n: number | undefined): string {
       return "FII";
     case AssetType.RendaFixa:
       return "RF";
-    case AssetType.Cripto:
-      return "Cripto";
-    case AssetType.Caixa:
-      return "Caixa";
     default:
       return "—";
   }
@@ -109,10 +103,6 @@ export function assetTypeColor(n: number | undefined): string {
       return "#8b5cf6";
     case AssetType.RendaFixa:
       return "#22c55e";
-    case AssetType.Cripto:
-      return "#f59e0b";
-    case AssetType.Caixa:
-      return "#6b7280";
     default:
       return "#d1d5db";
   }

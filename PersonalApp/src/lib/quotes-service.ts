@@ -133,13 +133,11 @@ export async function refreshQuotesAndYields(
   let updatedPositionsCount = 0;
   let updatedContributionsCount = 0;
 
-  // 1. Refresh Stock/FII/Crypto quotes
+  // 1. Refresh Stock/FII quotes
   const quoteAssets = assets.filter((a) => {
     const type = (a.cr6ca_type as unknown as number) ?? -1;
     return (
-      (type === AssetType.Acao ||
-        type === AssetType.FII ||
-        type === AssetType.Cripto) &&
+      (type === AssetType.Acao || type === AssetType.FII) &&
       Boolean(a.cr6ca_ticker)
     );
   });

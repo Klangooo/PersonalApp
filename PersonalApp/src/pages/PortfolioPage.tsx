@@ -157,7 +157,7 @@ export default function PortfolioPage() {
       };
     }
 
-    // Ação, FII, Cripto, Caixa — usa posição
+    // Ação, FII — usa posição
     const position = positions.find((p) => p._cr6ca_asset_value === assetId);
     const qty = position?.cr6ca_quantity ?? 0;
     const avgPrice = position?.cr6ca_average_price ?? 0;

@@ -14,15 +14,14 @@ export const Cr6ca_assetscr6ca_rf_subtype = {
   101: 'TesouroDireto',
   102: 'CDB',
   103: 'LCI',
-  104: 'LCA'
+  104: 'LCA',
+  105: 'Outro'
 } as const;
 export type Cr6ca_assetscr6ca_rf_subtype = keyof typeof Cr6ca_assetscr6ca_rf_subtype;
 export const Cr6ca_assetscr6ca_type = {
   100000000: 'A__o',
   100000001: 'FII',
-  100000002: 'RendaFixa',
-  100000003: 'Cripto',
-  100000004: 'Caixa'
+  100000002: 'RendaFixa'
 } as const;
 export type Cr6ca_assetscr6ca_type = keyof typeof Cr6ca_assetscr6ca_type;
 export const Cr6ca_assetsstatecode = {

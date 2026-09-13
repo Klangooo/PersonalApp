@@ -16,7 +16,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import type { Cr6ca_alloc_categories } from "@/generated/models/Cr6ca_alloc_categoriesModel";
 import type { Cr6ca_assets } from "@/generated/models/Cr6ca_assetsModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
@@ -43,7 +42,6 @@ interface FormState {
   rfSubtype: string;
   rfIndexer: string;
   rfRate: string;
-  notes: string;
 }
 
 const DEFAULT_FORM: FormState = {
@@ -56,7 +54,6 @@ const DEFAULT_FORM: FormState = {
   rfSubtype: "",
   rfIndexer: "",
   rfRate: "",
-  notes: "",
 };
 
 export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved, categories }: Props) {
@@ -82,7 +79,6 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
         rfSubtype: asset.cr6ca_rf_subtype != null ? String(asset.cr6ca_rf_subtype) : "",
         rfIndexer: asset.cr6ca_rf_indexer != null ? String(asset.cr6ca_rf_indexer) : "",
         rfRate: asset.cr6ca_rf_rate != null ? String(asset.cr6ca_rf_rate) : "",
-        notes: ((asset as unknown) as Record<string, unknown>).cr6ca_notes as string ?? "",
       });
     } else {
       setForm(DEFAULT_FORM);
@@ -96,17 +92,17 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
 
   async function handleSubmit() {
     const isRf = parseInt(form.type, 10) === AssetType.RendaFixa;
+    const isCaixinha = isRf && parseInt(form.rfSubtype, 10) === RfSubType.Caixinha;
     const requiresPosition =
       parseInt(form.type, 10) === AssetType.Acao ||
-      parseInt(form.type, 10) === AssetType.FII ||
-      parseInt(form.type, 10) === AssetType.Cripto;
+      parseInt(form.type, 10) === AssetType.FII;
     const tickerRequired = !isRf;
 
     if ((tickerRequired && !form.ticker) || !form.name || !form.type) {
       setError("Preencha os campos obrigatórios.");
       return;
     }
-    if (isRf && (!form.rfSubtype || !form.rfIndexer || !form.rfRate)) {
+    if (isRf && (!form.rfSubtype || (!isCaixinha && !form.rfIndexer) || !form.rfRate)) {
       setError("Preencha os campos de Renda Fixa.");
       return;
     }
@@ -126,10 +122,9 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
       payload["cr6ca_alloc_categoryid@odata.bind"] = `/cr6ca_alloc_categories(${form.allocCategoryId})`;
     if (isRf) {
       payload.cr6ca_rf_subtype = parseInt(form.rfSubtype, 10);
-      payload.cr6ca_rf_indexer = parseInt(form.rfIndexer, 10);
+      payload.cr6ca_rf_indexer = isCaixinha ? RfIndexer.CDI : parseInt(form.rfIndexer, 10);
       payload.cr6ca_rf_rate = parseFloat(form.rfRate);
     }
-    if (form.notes) payload.cr6ca_notes = form.notes;
 
     const res = asset
       ? await Cr6ca_assetsService.update(asset.cr6ca_assetid, payload as any)
@@ -221,15 +216,12 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
                 <SelectItem value={String(AssetType.RendaFixa)}>
                   Renda Fixa
                 </SelectItem>
-                <SelectItem value={String(AssetType.Cripto)}>Cripto</SelectItem>
-                <SelectItem value={String(AssetType.Caixa)}>Caixa</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           {(form.type === String(AssetType.Acao) ||
-            form.type === String(AssetType.FII) ||
-            form.type === String(AssetType.Cripto)) && (
+            form.type === String(AssetType.FII)) && (
             <>
               <div className="space-y-1">
                 <Label htmlFor="ast-qty">Quantidade *</Label>
@@ -274,20 +266,26 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
                   </SelectContent>
                 </Select>
               </div>
+              {form.rfSubtype !== String(RfSubType.Caixinha) && (
+                <div className="space-y-1">
+                  <Label>Indexador *</Label>
+                  <Select value={form.rfIndexer} onValueChange={(v) => set("rfIndexer", v)}>
+                    <SelectTrigger><SelectValue placeholder="Selecione o indexador" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={String(RfIndexer.CDI)}>CDI</SelectItem>
+                      <SelectItem value={String(RfIndexer.SELIC)}>SELIC</SelectItem>
+                      <SelectItem value={String(RfIndexer.IPCA)}>IPCA</SelectItem>
+                      <SelectItem value={String(RfIndexer.TaxaFixa)}>Taxa Fixa</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="space-y-1">
-                <Label>Indexador *</Label>
-                <Select value={form.rfIndexer} onValueChange={(v) => set("rfIndexer", v)}>
-                  <SelectTrigger><SelectValue placeholder="Selecione o indexador" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={String(RfIndexer.CDI)}>CDI</SelectItem>
-                    <SelectItem value={String(RfIndexer.SELIC)}>SELIC</SelectItem>
-                    <SelectItem value={String(RfIndexer.IPCA)}>IPCA</SelectItem>
-                    <SelectItem value={String(RfIndexer.TaxaFixa)}>Taxa Fixa</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="ast-rf-rate">Taxa *</Label>
+                <Label htmlFor="ast-rf-rate">
+                  {form.rfSubtype === String(RfSubType.Caixinha)
+                    ? "Rendimento (% do CDI) *"
+                    : "Taxa *"}
+                </Label>
                 <div className="flex items-center gap-1">
                   <Input
                     id="ast-rf-rate"
@@ -296,7 +294,11 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
                     step="0.01"
                     value={form.rfRate}
                     onChange={(e) => set("rfRate", e.target.value)}
-                    placeholder="Ex: 115 (para 115% CDI) ou 12.5 (para 12,5% a.a.)"
+                    placeholder={
+                      form.rfSubtype === String(RfSubType.Caixinha)
+                        ? "Ex: 100 (para 100% do CDI)"
+                        : "Ex: 115 (para 115% CDI) ou 12.5 (para 12,5% a.a.)"
+                    }
                   />
                 </div>
               </div>
@@ -317,17 +319,6 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
                 ))}
               </SelectContent>
             </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="ast-notes">Notas</Label>
-            <Textarea
-              id="ast-notes"
-              value={form.notes}
-              onChange={(e) => set("notes", e.target.value)}
-              placeholder="Observações..."
-              rows={2}
-            />
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}
