@@ -3,7 +3,7 @@
 **Spec**: `.specs/features/dashboard-reformulation/spec.md`
 **Design**: `.specs/features/dashboard-reformulation/design.md`
 **Context**: `.specs/features/dashboard-reformulation/context.md`
-**Status**: Draft
+**Status**: Implemented (UAT pendente)
 
 ---
 
@@ -89,11 +89,11 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `buildDashboardMonthWindow(selected, { monthsBefore = 4, monthsAfter = 7 })` retorna 12 chaves em ordem crescente
-- [ ] Virada de ano correta em ambas as direções (ex.: `2026-02` → começa `2025-10`; `2026-11` → termina `2027-06`)
-- [ ] `isExpenseMonthClosed(monthKey, referenceDate)` retorna `true` somente para competências anteriores à do `referenceDate`
-- [ ] Tipos exportados conforme design
-- [ ] Sem erro de TypeScript
+- [x] `buildDashboardMonthWindow(selected, { monthsBefore = 4, monthsAfter = 7 })` retorna 12 chaves em ordem crescente
+- [x] Virada de ano correta em ambas as direções (ex.: `2026-02` → começa `2025-10`; `2026-11` → termina `2027-06`)
+- [x] `isExpenseMonthClosed(monthKey, referenceDate)` retorna `true` somente para competências anteriores à do `referenceDate`
+- [x] Tipos exportados conforme design
+- [x] Sem erro de TypeScript
 
 **Tests**: unit (arquivo criado em T5, mas asserts destas funções já cobertos lá)
 **Gate**: build
@@ -111,11 +111,11 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Retorna `Map<string, number>` com entrada para **todos** os meses pedidos (zero quando não há despesa)
-- [ ] Despesa sem `cr6ca_expense_date` é ignorada sem lançar erro
-- [ ] Despesa fora da lista de meses não é contabilizada
-- [ ] Fronteira do ciclo respeitada: dia 25 cai no mês corrente, dia 26 cai no mês seguinte
-- [ ] Sem erro de TypeScript
+- [x] Retorna `Map<string, number>` com entrada para **todos** os meses pedidos (zero quando não há despesa)
+- [x] Despesa sem `cr6ca_expense_date` é ignorada sem lançar erro
+- [x] Despesa fora da lista de meses não é contabilizada
+- [x] Fronteira do ciclo respeitada: dia 25 cai no mês corrente, dia 26 cai no mês seguinte
+- [x] Sem erro de TypeScript
 
 **Tests**: unit (em T5)
 **Gate**: build
@@ -133,11 +133,11 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Receitas agrupadas por mês calendário do `cr6ca_income_date`
-- [ ] Parcela entra **apenas** quando `cr6ca_received_date` e `cr6ca_income_id` estão ambos vazios (confirmada já existe como receita)
-- [ ] Parcela não confirmada é alocada no mês do `cr6ca_due_date`, mesmo se vencida
-- [ ] Retorna entrada para todos os meses pedidos (zero quando vazio)
-- [ ] Sem erro de TypeScript
+- [x] Receitas agrupadas por mês calendário do `cr6ca_income_date`
+- [x] Parcela entra **apenas** quando `cr6ca_received_date` e `cr6ca_income_id` estão ambos vazios (confirmada já existe como receita)
+- [x] Parcela não confirmada é alocada no mês do `cr6ca_due_date`, mesmo se vencida
+- [x] Retorna entrada para todos os meses pedidos (zero quando vazio)
+- [x] Sem erro de TypeScript
 
 **Tests**: unit (em T5)
 **Gate**: build
@@ -155,13 +155,13 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `getClosedExpenseMonths(referenceDate, count)` nunca inclui a competência do mês corrente
-- [ ] Média usa apenas meses fechados **com despesa**; meses sem lançamento não entram no denominador
-- [ ] `monthsUsed < 6` ⇒ `isReducedBase === true`
-- [ ] Zero meses fechados com despesa ⇒ `value === null` e `monthsUsed === 0`
-- [ ] `buildDashboardTrendSeries` retorna 12 pontos com `label` pt-BR ("set/26"), `isClosed`, `isSelected`
-- [ ] `forecastSpend` é `null` em todo mês fechado e igual a `forecast.value` nos meses abertos
-- [ ] Sem erro de TypeScript
+- [x] `getClosedExpenseMonths(referenceDate, count)` nunca inclui a competência do mês corrente
+- [x] Média usa apenas meses fechados **com despesa**; meses sem lançamento não entram no denominador
+- [x] `monthsUsed < 6` ⇒ `isReducedBase === true`
+- [x] Zero meses fechados com despesa ⇒ `value === null` e `monthsUsed === 0`
+- [x] `buildDashboardTrendSeries` retorna 12 pontos com `label` pt-BR ("set/26"), `isClosed`, `isSelected`
+- [x] `forecastSpend` é `null` em todo mês fechado e igual a `forecast.value` nos meses abertos
+- [x] Sem erro de TypeScript
 
 **Tests**: unit (em T5)
 **Gate**: build
@@ -179,14 +179,14 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Janela de 12 meses com virada de ano nas duas direções
-- [ ] `computeMonthlySpend` na fronteira 25/26 do ciclo
-- [ ] `computeMonthlyExpected` com parcela confirmada + receita correspondente → valor contado **uma única vez**
-- [ ] `computeMonthlyExpected` com parcela vencida não confirmada → alocada no mês do vencimento
-- [ ] `computeExpenseForecast` com 6, 3 e 0 meses fechados
-- [ ] `isExpenseMonthClosed` na fronteira do mês corrente
-- [ ] `getDashboardQueryRange` cobre janela + base de previsão (implementar a função aqui se ainda não existir)
-- [ ] Gate: `npm run test` verde; nenhum teste pré-existente removido ou pulado
+- [x] Janela de 12 meses com virada de ano nas duas direções
+- [x] `computeMonthlySpend` na fronteira 25/26 do ciclo
+- [x] `computeMonthlyExpected` com parcela confirmada + receita correspondente → valor contado **uma única vez**
+- [x] `computeMonthlyExpected` com parcela vencida não confirmada → alocada no mês do vencimento
+- [x] `computeExpenseForecast` com 6, 3 e 0 meses fechados
+- [x] `isExpenseMonthClosed` na fronteira do mês corrente
+- [x] `getDashboardQueryRange` cobre janela + base de previsão (implementar a função aqui se ainda não existir)
+- [x] Gate: `npm run test` verde; nenhum teste pré-existente removido ou pulado
 
 **Tests**: unit
 **Gate**: quick
@@ -206,12 +206,12 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Retorna `{ data, loading, errors }` com erro por fonte (não um erro global)
-- [ ] Carrega as 7 fontes em um único `Promise.all`
-- [ ] Falha de uma fonte não impede o preenchimento das demais
-- [ ] Inclui as despesas/receitas do corte transacional necessárias para `computeAccumulatedWealth`, usando os mesmos filtros da página de Patrimônio
-- [ ] Não refaz consulta ao trocar o mês selecionado (sem `selectedMonth` nas dependências)
-- [ ] Gate: `npm run build` sem erros
+- [x] Retorna `{ data, loading, errors }` com erro por fonte (não um erro global)
+- [x] Carrega as 7 fontes em um único `Promise.all`
+- [x] Falha de uma fonte não impede o preenchimento das demais
+- [x] Inclui as despesas/receitas do corte transacional necessárias para `computeAccumulatedWealth`, usando os mesmos filtros da página de Patrimônio
+- [x] Não refaz consulta ao trocar o mês selecionado (sem `selectedMonth` nas dependências)
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -229,12 +229,12 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] **Uma** consulta por tabela cobrindo todo o intervalo (janela de 12 meses + base de previsão de 6 meses + as 6 barras) — nunca uma chamada por mês
-- [ ] Refaz a busca quando `selectedMonthKey` muda
-- [ ] Retorna `{ data, loading, errors }` com erro por fonte
-- [ ] Falha nas parcelas a receber não impede o carregamento de receitas/despesas
-- [ ] `select` inclui os campos necessários: despesas (`cr6ca_amount`, `cr6ca_expense_date`, `cr6ca_name`, `_cr6ca_category_value`), receitas (`cr6ca_amount`, `cr6ca_income_date`), parcelas (`cr6ca_amount`, `cr6ca_due_date`, `cr6ca_received_date`, `cr6ca_income_id`)
-- [ ] Gate: `npm run build` sem erros
+- [x] **Uma** consulta por tabela cobrindo todo o intervalo (janela de 12 meses + base de previsão de 6 meses + as 6 barras) — nunca uma chamada por mês
+- [x] Refaz a busca quando `selectedMonthKey` muda
+- [x] Retorna `{ data, loading, errors }` com erro por fonte
+- [x] Falha nas parcelas a receber não impede o carregamento de receitas/despesas
+- [x] `select` inclui os campos necessários: despesas (`cr6ca_amount`, `cr6ca_expense_date`, `cr6ca_name`, `_cr6ca_category_value`), receitas (`cr6ca_amount`, `cr6ca_income_date`), parcelas (`cr6ca_amount`, `cr6ca_due_date`, `cr6ca_received_date`, `cr6ca_income_id`)
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -252,13 +252,13 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Props no formato de estado por card (`loading | error | empty | ready`)
-- [ ] Patrimônio total é o primeiro card, com rótulo explícito de "valor atual"
-- [ ] Total investido também rotulado como "valor atual"
-- [ ] Card de Patrimônio total navega para a página de Patrimônio Acumulado
-- [ ] Grid responsiva acomodando 5 cards (ajustar de `xl:grid-cols-4` para layout que comporte 5)
-- [ ] Estados vazios preservam as mensagens atuais ("adicione posições em Portfólio" etc.)
-- [ ] Gate: `npm run build` sem erros
+- [x] Props no formato de estado por card (`loading | error | empty | ready`)
+- [x] Patrimônio total é o primeiro card, com rótulo explícito de "valor atual"
+- [x] Total investido também rotulado como "valor atual"
+- [x] Card de Patrimônio total navega para a página de Patrimônio Acumulado
+- [x] Grid responsiva acomodando 5 cards (ajustar de `xl:grid-cols-4` para layout que comporte 5)
+- [x] Estados vazios preservam as mensagens atuais ("adicione posições em Portfólio" etc.)
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -276,16 +276,16 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Registra `LineElement`, `PointElement`, `CategoryScale`, `LinearScale`, `Tooltip`, `Legend`
-- [ ] "Gasto real" em dois datasets sobre os mesmos labels: sólido (fechados) e tracejado `borderDash: [6, 4]` (abertos), com o ponto de fronteira repetido para a linha não quebrar
-- [ ] "A receber" em dataset próprio
-- [ ] "Gasto previsto" com `null` em meses fechados e `spanGaps: false`
-- [ ] Base reduzida vira sufixo no label: `Gasto previsto (base: N meses)`
-- [ ] Previsão indisponível ⇒ série omitida + mensagem de histórico insuficiente
-- [ ] Tooltip formata as três séries em BRL
-- [ ] Legenda clicável (comportamento padrão do Chart.js) sem quebrar quando todas as séries são ocultadas
-- [ ] Estados de loading, erro e vazio tratados no próprio card
-- [ ] Gate: `npm run build` sem erros
+- [x] Registra `LineElement`, `PointElement`, `CategoryScale`, `LinearScale`, `Tooltip`, `Legend`
+- [x] "Gasto real" em dois datasets sobre os mesmos labels: sólido (fechados) e tracejado `borderDash: [6, 4]` (abertos), com o ponto de fronteira repetido para a linha não quebrar
+- [x] "A receber" em dataset próprio
+- [x] "Gasto previsto" com `null` em meses fechados e `spanGaps: false`
+- [x] Base reduzida vira sufixo no label: `Gasto previsto (base: N meses)`
+- [x] Previsão indisponível ⇒ série omitida + mensagem de histórico insuficiente
+- [x] Tooltip formata as três séries em BRL
+- [x] Legenda clicável (comportamento padrão do Chart.js) sem quebrar quando todas as séries são ocultadas
+- [x] Estados de loading, erro e vazio tratados no próprio card
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -303,11 +303,11 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] Estado inicializa com `expenseMonthKey(new Date())`
-- [ ] Seletor no cabeçalho, alinhado à direita, mesmo padrão visual de Orçamento
-- [ ] Campo limpo ⇒ volta ao mês corrente, sem estado inválido
-- [ ] Subtítulo da página reflete o mês selecionado, não `new Date()`
-- [ ] Gate: `npm run build` sem erros
+- [x] Estado inicializa com `expenseMonthKey(new Date())`
+- [x] Seletor no cabeçalho, alinhado à direita, mesmo padrão visual de Orçamento
+- [x] Campo limpo ⇒ volta ao mês corrente, sem estado inválido
+- [x] Subtítulo da página reflete o mês selecionado, não `new Date()`
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -325,12 +325,12 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `useEffect` original e os `useState` de dados removidos (sem código morto)
-- [ ] Total investido usa `computeInvestmentsCurrentValue` — o cálculo `quantity × current_price` é **eliminado**
-- [ ] Patrimônio total usa `computeAccumulatedWealth` sem alterar a fórmula
-- [ ] Saldo do mês e Orçamento usado refletem o mês selecionado
-- [ ] Falha em uma fonte degrada apenas os cards afetados
-- [ ] Gate: `npm run build` sem erros
+- [x] `useEffect` original e os `useState` de dados removidos (sem código morto)
+- [x] Total investido usa `computeInvestmentsCurrentValue` — o cálculo `quantity × current_price` é **eliminado**
+- [x] Patrimônio total usa `computeAccumulatedWealth` sem alterar a fórmula
+- [x] Saldo do mês e Orçamento usado refletem o mês selecionado
+- [x] Falha em uma fonte degrada apenas os cards afetados
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -348,12 +348,12 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `DashboardTrendChart` renderizado em largura total, acima da linha de doughnut/barras
-- [ ] Doughnut filtra pelo mês selecionado e o título deixa de dizer "mês atual" fixo
-- [ ] Barras de 6 meses ancoradas no mês selecionado (não em `new Date()`)
-- [ ] Top 5 reflete o mês selecionado
-- [ ] Trocar o mês atualiza todas as seções sem recarregar a página
-- [ ] Gate: `npm run build` sem erros
+- [x] `DashboardTrendChart` renderizado em largura total, acima da linha de doughnut/barras
+- [x] Doughnut filtra pelo mês selecionado e o título deixa de dizer "mês atual" fixo
+- [x] Barras de 6 meses ancoradas no mês selecionado (não em `new Date()`)
+- [x] Top 5 reflete o mês selecionado
+- [x] Trocar o mês atualiza todas as seções sem recarregar a página
+- [x] Gate: `npm run build` sem erros
 
 **Tests**: none
 **Gate**: build
@@ -373,13 +373,13 @@ T12 → T13
 **Tools**: MCP: NONE · Skill: NONE
 
 **Done when**:
-- [ ] `npm run test && npm run build && npm run lint` verdes
-- [ ] Contagem de testes ≥ baseline anterior (nenhuma deleção silenciosa)
-- [ ] Total investido do dashboard confere com a página Portfólio
-- [ ] Patrimônio total do dashboard confere com a página Patrimônio Acumulado
-- [ ] Traceability em `spec.md` atualizada para `Verified`
-- [ ] F16 marcada como `Done` no ROADMAP
-- [ ] Lições e decisões de implementação registradas em STATE.md
+- [x] `npm run test && npm run build && npm run lint` verdes — 91 testes / 7 arquivos, build ok, lint sem regressão (45 problemas pré-existentes, idênticos ao baseline)
+- [x] Contagem de testes ≥ baseline anterior (nenhuma deleção silenciosa) — 78 → 91
+- [ ] Total investido do dashboard confere com a página Portfólio — **requer UAT**
+- [ ] Patrimônio total do dashboard confere com a página Patrimônio Acumulado — **requer UAT**
+- [ ] Traceability em `spec.md` atualizada para `Verified` — atualmente `Implemented`; vira `Verified` após UAT
+- [x] F16 marcada como `Done` no ROADMAP
+- [x] Lições e decisões de implementação registradas em STATE.md
 
 **Tests**: none
 **Gate**: full
@@ -494,3 +494,4 @@ Phase 4:
 | DASH-21 | T5, T7 |
 
 **Cobertura:** 21/21 requisitos mapeados para tasks. Nenhum órfão.
+

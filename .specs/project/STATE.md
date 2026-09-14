@@ -57,6 +57,8 @@
 | 2026-09-14 | Série "Gasto real" continua nos meses futuros, em linha tracejada | Parcelas e despesas fixas já lançadas são compromisso real; tracejado distingue "mês em aberto" de "mês fechado" |
 | 2026-09-14 | Base da previsão de gasto ancorada no mês corrente real, não no mês selecionado | Previsão é propriedade do histórico; ancorar no mês selecionado faria o mesmo mês futuro mostrar previsões diferentes conforme a navegação |
 | 2026-09-14 | Dashboard: introduzir `src/hooks/` para hooks de carregamento de dados | Pasta não existia (único hook custom vivia em `contexts/`); mantém `src/lib/` exclusivamente com funções puras testáveis |
+| 2026-09-14 | Dashboard: categorias migram para `useDashboardSnapshot` | Não dependem do mês selecionado; manter na página forçaria recarga desnecessária a cada troca de mês |
+| 2026-09-14 | Intervalo de consulta do dashboard cobre a união de 3 conjuntos: janela do gráfico (12m), base da previsão (6m fechados) e as 6 barras ancoradas no mês selecionado | A janela do gráfico só tem 4 meses passados; sem a união, o 5º mês do gráfico de barras ficaria fora do intervalo consultado ao navegar para meses passados |
 
 ## Blockers
 
@@ -77,6 +79,12 @@
 - Agentes paralelos em phase builds (6 simultâneos) são eficientes para componentes React independentes que cada um faz `npm run build` — mas o build é compartilhado por arquivos, então edições concorrentes em arquivos diferentes funcionam bem, mas no mesmo arquivo causam conflito. Planejar que cada agente toque apenas seu arquivo dedicado.
 - Campos Dataverse chegam no TypeScript como `string` (type "string" no schema JSON) mesmo quando são `PicklistType`, `DecimalType` ou `BooleanType` — sempre usar `as unknown as number` ou `as unknown as boolean` ao consumi-los no código React.
 - Para sugestão de redistribuição proporcional ao déficit, o denominador deve ser calculado sobre o total **pós-aporte** (totalCurrentValue + availableAmount), não sobre o total atual — garante que os percentuais projetados somem 100%.
+- Duplicar uma fórmula financeira na camada de página é a origem mais provável de divergência entre telas: o "Total investido" do dashboard usava `quantity × current_price` local e ignorou silenciosamente a Renda Fixa quando ela migrou para `cr6ca_rf_contributions`. Regra: página orquestra, helper calcula — nunca reimplementar.
+- Em dashboards com seletor de mês, o default deve ser `expenseMonthKey(new Date())` e não `monthKey(new Date())`: nos dias 26–31 o mês calendário já é uma competência **fechada**, e a tela abriria escondendo os gastos recém-lançados.
+- Chart.js não suporta `borderDash` parcial dentro de um dataset. Linha sólida→tracejada exige dois datasets sobre os mesmos labels, com o ponto de fronteira repetido no segundo. Isso quebra a legenda e o tooltip: é preciso filtrar o dataset auxiliar da legenda **e** sobrescrever `legend.onClick` para alternar os dois juntos, senão o usuário esconde metade da série.
+- Previsão baseada em histórico deve ser ancorada no mês corrente **real**, nunca no mês selecionado — caso contrário o mesmo mês futuro exibiria previsões diferentes conforme o usuário navega.
+- Ao delegar tarefas `[P]` a sub-agentes, exigir que cada um rode apenas `npm run build` (não `npm run test`) evita falsos negativos por concorrência; a suíte completa é responsabilidade do orquestrador ao consolidar.
+- Relatório de sub-agente não substitui verificação: um agente reportou falha de teste que era flake pré-existente, e outro reportou "sem desvio" tendo trocado a função de chave de mês. Reexecutar o gate e reler o diff é obrigatório.
 
 ## Deferred Ideas
 

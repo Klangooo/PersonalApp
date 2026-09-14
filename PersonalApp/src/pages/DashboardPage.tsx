@@ -37,9 +37,9 @@ import {
   computeExpenseForecast,
   computeMonthlySpend,
 } from "@/lib/dashboard-helpers";
-import { expenseMonthKeyFromIso } from "@/lib/expense-helpers";
+import { expenseMonthKey, expenseMonthKeyFromIso } from "@/lib/expense-helpers";
 import { DynamicIcon } from "@/lib/icon";
-import { cn, formatBRL, formatDateBR, monthKey } from "@/lib/utils";
+import { cn, formatBRL, formatDateBR } from "@/lib/utils";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
@@ -105,13 +105,13 @@ function EmptyExpensesMessage() {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const currentMonthKey = monthKey(new Date());
+  const currentMonthKey = expenseMonthKey(new Date());
   const [selectedMonthKey, setSelectedMonthKey] = useState(() => currentMonthKey);
   const snapshot = useDashboardSnapshot();
   const dashboardWindow = useDashboardWindow(selectedMonthKey);
 
   const handleMonthChange = (value: string) => {
-    setSelectedMonthKey(value || monthKey(new Date()));
+    setSelectedMonthKey(value || expenseMonthKey(new Date()));
   };
 
   const { assets, categories, positions, rfContributions, goals, manualAdjustments, wealthIncomes, wealthExpenses, budgetAllowed } = snapshot.data;

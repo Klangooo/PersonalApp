@@ -140,29 +140,31 @@ O dashboard só enxerga o mês corrente (tudo é derivado de `new Date()`), impe
 
 | Requirement ID | Story | Phase | Status |
 |---|---|---|---|
-| DASH-01 | P1: Navegação entre meses (seletor + default mês corrente) | Design | Pending |
-| DASH-02 | P1: Navegação entre meses (recálculo de indicadores mensais) | Design | Pending |
-| DASH-03 | P1: Navegação entre meses (ciclo 26..25 vs mês calendário) | Design | Pending |
-| DASH-04 | P1: Navegação entre meses (estados vazios) | Design | Pending |
-| DASH-05 | P1: Navegação entre meses (snapshot atual rotulado) | Design | Pending |
-| DASH-06 | P1: Total investido (reuso de computeInvestmentsCurrentValue) | Design | Pending |
-| DASH-07 | P1: Total investido (inclusão de Renda Fixa) | Design | Pending |
-| DASH-08 | P1: Total investido (paridade com página Portfólio) | Design | Pending |
-| DASH-09 | P1: Patrimônio total (card + ordem dos 5 KPIs) | Design | Pending |
-| DASH-10 | P1: Patrimônio total (paridade com Patrimônio Acumulado) | Design | Pending |
-| DASH-11 | P1: Patrimônio total (loading/erro isolados) | Design | Pending |
-| DASH-12 | P1: Gráfico de linha (janela 4 / atual / 7) | Design | Pending |
-| DASH-13 | P1: Gráfico de linha (série Gasto real + tracejado em meses abertos) | Design | Pending |
-| DASH-14 | P1: Gráfico de linha (série A receber sem duplicidade) | Design | Pending |
-| DASH-15 | P1: Gráfico de linha (série Gasto previsto — média 6 meses fechados) | Design | Pending |
-| DASH-16 | P1: Gráfico de linha (base reduzida / sem histórico) | Design | Pending |
-| DASH-17 | P1: Gráfico de linha (tooltip BRL) | Design | Pending |
-| DASH-18 | P1: Gráfico de linha (barras de 6 meses ancoradas no mês selecionado) | Design | Pending |
-| DASH-19 | P2: Legenda interativa | - | Pending |
-| DASH-20 | Edge: degradação por seção em falha de consulta | Design | Pending |
-| DASH-21 | Edge: janela única de consulta para os 12 meses | Design | Pending |
+| DASH-01 | P1: Navegação entre meses (seletor + default mês corrente) | T10 | Implemented |
+| DASH-02 | P1: Navegação entre meses (recálculo de indicadores mensais) | T11, T12 | Implemented |
+| DASH-03 | P1: Navegação entre meses (ciclo 26..25 vs mês calendário) | T2, T11 | Implemented |
+| DASH-04 | P1: Navegação entre meses (estados vazios) | T8, T11, T12 | Implemented |
+| DASH-05 | P1: Navegação entre meses (snapshot atual rotulado) | T8, T11 | Implemented |
+| DASH-06 | P1: Total investido (reuso de computeInvestmentsCurrentValue) | T11 | Implemented |
+| DASH-07 | P1: Total investido (inclusão de Renda Fixa) | T11 | Implemented |
+| DASH-08 | P1: Total investido (paridade com página Portfólio) | T11 | Implemented |
+| DASH-09 | P1: Patrimônio total (card + ordem dos 5 KPIs) | T8, T11 | Implemented |
+| DASH-10 | P1: Patrimônio total (paridade com Patrimônio Acumulado) | T11 | Implemented |
+| DASH-11 | P1: Patrimônio total (loading/erro isolados) | T8, T11 | Implemented |
+| DASH-12 | P1: Gráfico de linha (janela 4 / atual / 7) | T1, T4 | Implemented |
+| DASH-13 | P1: Gráfico de linha (série Gasto real + tracejado em meses abertos) | T9 | Implemented |
+| DASH-14 | P1: Gráfico de linha (série A receber sem duplicidade) | T3 | Implemented |
+| DASH-15 | P1: Gráfico de linha (série Gasto previsto — média 6 meses fechados) | T4 | Implemented |
+| DASH-16 | P1: Gráfico de linha (base reduzida / sem histórico) | T9 | Implemented |
+| DASH-17 | P1: Gráfico de linha (tooltip BRL) | T9 | Implemented |
+| DASH-18 | P1: Gráfico de linha (barras de 6 meses ancoradas no mês selecionado) | T7, T12 | Implemented |
+| DASH-19 | P2: Legenda interativa | T9 | Implemented |
+| DASH-20 | Edge: degradação por seção em falha de consulta | T6, T7, T8 | Implemented |
+| DASH-21 | Edge: janela única de consulta para os 12 meses | T7 | Implemented |
 
-**Coverage:** 21 total, 0 mapeados para tasks, 21 não mapeados ⚠️ (esperado antes do Design)
+**Coverage:** 21 total, 21 mapeados para tasks, 0 não mapeados ✅
+
+**Status legend:** `Implemented` = código escrito e gate automatizado (test + build + lint) verde. Passa a `Verified` após UAT com o usuário.
 
 ---
 
