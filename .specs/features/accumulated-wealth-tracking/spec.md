@@ -69,15 +69,15 @@ Esta feature cria uma nova aba de Patrimônio Acumulado com cálculo automático
 
 ### P1: Calcular automaticamente o total acumulado com regra financeira definida ⭐ MVP
 
-**User Story**: Como usuário, eu quero que o total acumulado seja calculado automaticamente com base em investimentos, metas, receitas e despesas, para não depender de consolidação manual.
+**User Story**: Como usuário, eu quero que o total acumulado seja calculado automaticamente com base em investimentos, receitas e despesas, sem duplicar os valores reservados para metas, para não depender de consolidação manual.
 
 **Why P1**: É a regra contábil principal da feature e a base para automação contínua.
 
 **Acceptance Criteria**:
 
 1. WHEN sistema calcular o Total Acumulado THEN SHALL usar a fórmula:  
-   `Total Acumulado = Investimentos + Metas + Entradas Manuais + Receitas/Recebíveis Confirmados - Despesas Efetivamente Pagas - Saídas Manuais`
-2. WHEN sistema compor "Metas" THEN SHALL somar o saldo atual (`cr6ca_current_amount`) das metas ativas (`statecode eq 0`)
+   `Total Acumulado = Investimentos + Entradas Manuais + Receitas/Recebíveis Confirmados - Despesas Efetivamente Pagas - Saídas Manuais`
+2. WHEN sistema compor "Metas" THEN SHALL somar o saldo atual (`cr6ca_current_amount`) das metas ativas (`statecode eq 0`) apenas para visualização, sem adicioná-lo ao Total Acumulado ou à evolução mensal, pois esse dinheiro já está representado em Investimentos
 3. WHEN sistema compor "Receitas/Recebíveis Confirmados" THEN SHALL evitar duplicidade entre receita realizada e parcela confirmada de "A Receber", contando apenas uma vez via receita realizada vinculada
 4. WHEN sistema apurar despesas para abatimento THEN SHALL considerar o ciclo de fatura padrão `26 do mês anterior até 25 do mês atual`
 5. WHEN sistema apurar receitas para composição do período atual THEN SHALL considerar `01 até o último dia do mês calendário atual`
@@ -98,7 +98,8 @@ Esta feature cria uma nova aba de Patrimônio Acumulado com cálculo automático
 
 1. WHEN usuário abrir a aba de Patrimônio Acumulado THEN sistema SHALL exibir um gráfico de linha com os pontos mês a mês a partir do corte inicial (agosto/2026) até o mês de referência atual
 2. WHEN o usuário passar o cursor sobre os pontos do gráfico THEN sistema SHALL exibir tooltip com o valor monetário formatado (R$)
-3. WHEN houver alteração em qualquer lançamento ou meta THEN o gráfico de evolução SHALL recalcular os valores mensais correspondentes
+3. WHEN houver alteração em qualquer lançamento ou investimento THEN o gráfico de evolução SHALL recalcular os valores mensais correspondentes
+4. WHEN houver alteração apenas no saldo de uma meta THEN o gráfico SHALL manter o patrimônio inalterado para evitar dupla contagem do valor já investido
 
 **Independent Test**: Validar que o gráfico renderiza pontos mensais contínuos com valores consolidados corretos por mês.
 

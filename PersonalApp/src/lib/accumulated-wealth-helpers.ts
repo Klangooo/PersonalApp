@@ -219,7 +219,6 @@ export function computeAccumulatedWealth({
   return {
     totalAccumulated:
       breakdown.investments +
-      breakdown.goals +
       breakdown.incomeAndConfirmedReceivables +
       breakdown.manualInput -
       breakdown.expenses -
@@ -329,7 +328,7 @@ export function computeMonthlyWealthEvolution({
     points.push({
       monthKey: ym,
       label: formatMonthLabel(ym),
-      totalWealth: investments + goalsTotal + cumulativeNetFlow,
+      totalWealth: investments + cumulativeNetFlow,
       investments,
       goals: goalsTotal,
       monthlyIncomes,
@@ -342,4 +341,3 @@ export function computeMonthlyWealthEvolution({
 
   return points;
 }
-

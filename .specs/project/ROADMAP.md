@@ -36,6 +36,7 @@ F1 → F9 → F2/F3/F5/F6/F7/F10 → F4 → F8
 | F13 | Expandir cobertura de testes além de helpers | Planned |
 | F14 | Acompanhar valores a receber e parcelas dentro de Receitas | Done |
 | F15 | Aba de patrimônio acumulado com consolidação automática + ajustes manuais | Planned |
+| F16 | Reformulação do dashboard (navegação de meses, correção de Total investido, Patrimônio total, gráfico de linha 12 meses) | Specified |
 
 ---
 

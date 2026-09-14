@@ -11,7 +11,7 @@
 A feature adiciona uma nova aba de navegação com uma página própria de consolidação financeira. A página orquestra leitura de 5 origens:
 
 1. Investimentos (valor atual de carteira)
-2. Metas (saldo atual de metas ativas `cr6ca_goals`)
+2. Metas (saldo informativo de metas ativas `cr6ca_goals`, sem compor o total)
 3. Receitas/recebíveis confirmados (via `cr6ca_incomes`)
 4. Despesas (ciclo 26..25)
 5. Ajustes manuais (tabela Dataverse `cr6ca_wealthadjustment`)
@@ -73,7 +73,7 @@ graph TD
 | Dataverse `cr6ca_expenses` | Somar despesas do ciclo atual (`buildMonthFilter(expenseMonthKey(now))`) com corte `>= 2026-07-26` |
 | Dataverse `cr6ca_receivableinstallments` | **Sem query dedicada** para cálculo; recebível confirmado já entra via receita realizada vinculada (evita duplicidade) |
 | Dataverse carteira (`cr6ca_assets`, `cr6ca_positions`, `cr6ca_rf_contributions`) | Reaproveitar mesma lógica de valor atual usada na Carteira |
-| Dataverse metas (`cr6ca_goals`) | Somar saldos atuais (`cr6ca_current_amount`) das metas ativas |
+| Dataverse metas (`cr6ca_goals`) | Somar saldos atuais (`cr6ca_current_amount`) das metas ativas apenas para exibição; não adicionar ao total ou gráfico porque o valor já está representado na carteira |
 | Nova tabela `cr6ca_wealthadjustments` | Persistir ajustes manuais (entrada/saída), editáveis e removíveis |
 
 ---

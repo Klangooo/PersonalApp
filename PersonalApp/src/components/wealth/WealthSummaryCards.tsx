@@ -47,6 +47,9 @@ export function WealthSummaryCards({
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-bold">{formatBRL(breakdown.goals)}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Informativo: já contemplado nos investimentos
+            </p>
           </CardContent>
         </Card>
 

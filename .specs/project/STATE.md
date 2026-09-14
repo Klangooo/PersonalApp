@@ -41,6 +41,7 @@
 | 2026-08-25 | Ajustes manuais de patrimônio persistem em tabela própria `cr6ca_wealthadjustment` | Isola entradas/saídas manuais do domínio de receitas/despesas e simplifica rastreabilidade do total acumulado |
 | 2026-08-25 | Metas (`cr6ca_goals`) integradas ao cálculo de Patrimônio Acumulado | Saldo guardado nas metas ativas compõe o patrimônio total e substitui os cards de topo de entradas/saídas manuais |
 | 2026-08-25 | Gráfico de linha de evolução mensal do patrimônio adicionado | Exibe evolução contínua mês a mês a partir do corte inicial (2026-08) com Chart.js |
+| 2026-09-13 | Metas permanecem visíveis, mas não compõem o Patrimônio Acumulado | O dinheiro reservado para metas já está investido e contabilizado na carteira; somá-lo novamente causava dupla contagem |
 | 2026-09-12 | Tipo de ativo "Cripto" removido fisicamente do choice `cr6ca_type` | Usuário não investe em criptomoedas; opção excluída via `DeleteOptionValue` + publish (tabela estava vazia, sem risco de dados órfãos) |
 | 2026-09-12 | Tipo de ativo "Caixa" removido; funcionalidade absorvida pelo sub-tipo RF "Caixinha" | `cr6ca_rf_subtype` já possuía a opção Caixinha; evita duplicar conceito de "caixinha/poupança" como tipo de topo e como sub-tipo de RF |
 | 2026-09-12 | Campos Quantidade/Preço Médio visíveis apenas para Ação/FII | Renda Fixa não usa quantidade/preço médio (usa valor investido + rendimento calculado) |
@@ -49,6 +50,13 @@
 | 2026-09-12 | `RfIndexer` corrigido de valores internos (1-4) para os valores reais do choice `cr6ca_rf_indexer` (200-203) | Bug latente descoberto durante a sessão; sem a correção, salvar/ler RF com indexador diferente do default quebraria silenciosamente |
 | 2026-09-12 | Bug "Failed to fetch" ao atualizar cotações: NÃO é CORS (brapi.dev/BCB SGS retornam `Access-Control-Allow-Origin: *`) | Causa real é a sandbox/CSP do Power Apps Code App, que bloqueia `fetch` direto a APIs externas não registradas como conector; correção requer Power Automate Flow(s) como intermediário |
 | 2026-09-13 | Bind de lookup `cr6ca_position.cr6ca_asset` corrigido para usar o nome real da navigation property (`cr6ca_asset`, minúsculo) em vez do SchemaName (`cr6ca_Asset`) | Erro `0x80048d19` ao salvar Ação/FII: Dataverse cria a navigation property da relação com o próprio nome do atributo (minúsculo) nesta tabela, diferente de `cr6ca_rf_contribution.cr6ca_Asset` (maiúsculo) — confirmado via `ManyToOneRelationships` na API de metadados; não há regra fixa de casing entre tabelas, deve-se sempre verificar via metadata |
+| 2026-09-14 | Dashboard: "Total investido" e "Patrimônio total" permanecem como snapshot do valor atual, mesmo ao navegar entre meses | Não existe histórico persistido de cotações/valor de mercado; rotular como "valor atual" evita leitura errada sem inventar dado |
+| 2026-09-14 | Dashboard: KPIs de investimento/patrimônio reusam `computeInvestmentsCurrentValue` e `computeAccumulatedWealth` | Causa raiz do bug de "Total investido" era cálculo próprio `quantity × current_price` ignorando Renda Fixa; reuso garante divergência zero com Portfólio e Patrimônio Acumulado |
+| 2026-09-14 | Gráfico de linha do dashboard: janela de 4 meses passados + atual + 7 futuros | Usuário quer antecipar meses apertados; a maior parte do valor está à frente, não no retrovisor |
+| 2026-09-14 | Previsão de gasto = média dos 6 últimos meses de competência já fechados | Base mais estável que 3 meses; suaviza sazonalidade. Plotada apenas em meses ainda não fechados |
+| 2026-09-14 | Série "Gasto real" continua nos meses futuros, em linha tracejada | Parcelas e despesas fixas já lançadas são compromisso real; tracejado distingue "mês em aberto" de "mês fechado" |
+| 2026-09-14 | Base da previsão de gasto ancorada no mês corrente real, não no mês selecionado | Previsão é propriedade do histórico; ancorar no mês selecionado faria o mesmo mês futuro mostrar previsões diferentes conforme a navegação |
+| 2026-09-14 | Dashboard: introduzir `src/hooks/` para hooks de carregamento de dados | Pasta não existia (único hook custom vivia em `contexts/`); mantém `src/lib/` exclusivamente com funções puras testáveis |
 
 ## Blockers
 
@@ -81,6 +89,9 @@
 - Carteira: redistribuição considerando venda de ativos (adiado — começar só com aportes)
 - Carteira: gráfico histórico de evolução patrimonial (adiado para próximo ciclo)
 - Carteira: suporte a cripto com cotação automática (adiado — API separada, escopo futuro)
+- Dashboard: drill-down clicável nos pontos do gráfico de linha (adiado — evolução futura)
+- Dashboard: previsão de receitas futuras com base no salário padrão (descartado nesta feature — usuário quer só o que está lançado/agendado)
+- Dashboard: comparar orçamento planejado × gasto previsto no mesmo gráfico (adiado)
 
 ## Preferences
 

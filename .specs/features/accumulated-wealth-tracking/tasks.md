@@ -393,3 +393,28 @@ T4 + T5 → T6 → T7 → T8 → T9 ──┬──→ T10 [P] ──┐
 - ✅ `npm run test` (PersonalApp) — 68 testes passando (100% de sucesso)
 - ✅ `npm run build` (PersonalApp) — build de produção concluído sem erros
 - ✅ Deploy no Power Apps concluído com sucesso (`power-apps push`)
+
+---
+
+### T13: Evitar dupla contagem entre Metas e Investimentos
+
+**What**: Manter o saldo das Metas visível como informação, removendo-o do Total Acumulado e da evolução mensal porque o dinheiro reservado já está contabilizado nos Investimentos.
+**Where**:
+- `PersonalApp/src/lib/accumulated-wealth-helpers.ts`
+- `PersonalApp/src/lib/__tests__/accumulated-wealth-helpers.test.ts`
+- `PersonalApp/src/components/wealth/WealthSummaryCards.tsx`
+**Depends on**: T12
+**Requirement**: ACC-06, ACC-14
+
+**Done when**:
+- [x] Total Acumulado não soma `breakdown.goals`
+- [x] Evolução mensal não soma metas em `totalWealth`
+- [x] Card de Metas informa que o valor já está contemplado nos investimentos
+- [x] Testes unitários e build passam
+
+**Tests**: unit + build
+**Gate**: full
+
+**Validation**:
+- ✅ `npm run test -- src/lib/__tests__/accumulated-wealth-helpers.test.ts` — 9 testes passando
+- ✅ `npm run build` — build de produção concluído

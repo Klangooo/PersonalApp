@@ -104,7 +104,7 @@ describe("investment, goal and manual adjustment summaries", () => {
 });
 
 describe("computeAccumulatedWealth", () => {
-  it("applies formula with month/cycle windows, goals and cutoff", () => {
+  it("applies formula with month/cycle windows and cutoff without counting goals twice", () => {
     const result = computeAccumulatedWealth({
       referenceDate: new Date(2026, 8, 10),
       incomes: [
@@ -152,8 +152,9 @@ describe("computeAccumulatedWealth", () => {
       manualOutput: 40,
       expenses: 500,
     });
-    // total = investments (200) + goals (450) + income (1300) + manualIn (90) - manualOut (40) - expenses (500) = 1500
-    expect(result.totalAccumulated).toBe(1500);
+    // Goals remain informational because their money is already represented by investments.
+    // total = investments (200) + income (1300) + manualIn (90) - manualOut (40) - expenses (500) = 1050
+    expect(result.totalAccumulated).toBe(1050);
   });
 
   it("returns zeros when no data is available", () => {
@@ -235,16 +236,16 @@ describe("computeMonthlyWealthEvolution", () => {
     // net flow month 1 = 2000 - 800 + 100 = 1300
     expect(points[0].monthlyNetFlow).toBe(1300);
     expect(points[0].cumulativeNetFlow).toBe(1300);
-    // total month 1 = 1000 + 500 + 1300 = 2800
-    expect(points[0].totalWealth).toBe(2800);
+    // Goals are informational and do not increase the total beyond investments.
+    // total month 1 = 1000 + 1300 = 2300
+    expect(points[0].totalWealth).toBe(2300);
 
     expect(points[1].monthKey).toBe("2026-09");
     expect(points[1].monthlyIncomes).toBe(2500);
     expect(points[1].monthlyExpenses).toBe(1200);
     expect(points[1].monthlyNetFlow).toBe(1300);
     expect(points[1].cumulativeNetFlow).toBe(2600);
-    // total month 2 = 1000 + 500 + 2600 = 4100
-    expect(points[1].totalWealth).toBe(4100);
+    // total month 2 = 1000 + 2600 = 3600
+    expect(points[1].totalWealth).toBe(3600);
   });
 });
-
