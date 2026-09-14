@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Chart as ChartJS,
   ArcElement,
@@ -9,11 +9,14 @@ import {
   Legend,
 } from "chart.js";
 import type { ChartOptions } from "chart.js";
-import { Doughnut, Bar } from "react-chartjs-2";
+import { Bar, Doughnut } from "react-chartjs-2";
 import { Loader2 } from "lucide-react";
+import { DashboardKpiCards } from "@/components/dashboard/DashboardKpiCards";
+import type { CardState } from "@/components/dashboard/DashboardKpiCards";
+import { DashboardTrendChart } from "@/components/dashboard/DashboardTrendChart";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -22,25 +25,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
-import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
-import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
-import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
-import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
-import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
-import { Cr6ca_incomesService } from "@/generated/services/Cr6ca_incomesService";
-import { Cr6ca_budgetsService } from "@/generated/services/Cr6ca_budgetsService";
-import { Cr6ca_budgetcategoriesService } from "@/generated/services/Cr6ca_budgetcategoriesService";
-import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
-import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
-import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
-import { DynamicIcon } from "@/lib/icon";
-import { CANONICAL_BUDGET_NAME, resolveCanonicalBudget } from "@/lib/budget";
+import { useDashboardSnapshot } from "@/hooks/useDashboardSnapshot";
+import { useDashboardWindow } from "@/hooks/useDashboardWindow";
 import {
-  expenseMonthKey,
-  expenseMonthKeyFromIso,
-  getExpenseMonthBounds,
-} from "@/lib/expense-helpers";
+  computeAccumulatedWealth,
+  computeInvestmentsCurrentValue,
+} from "@/lib/accumulated-wealth-helpers";
+import {
+  buildDashboardMonthWindow,
+  buildDashboardTrendSeries,
+  computeExpenseForecast,
+  computeMonthlySpend,
+} from "@/lib/dashboard-helpers";
+import { expenseMonthKeyFromIso } from "@/lib/expense-helpers";
+import { DynamicIcon } from "@/lib/icon";
 import { cn, formatBRL, formatDateBR, monthKey } from "@/lib/utils";
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
@@ -48,27 +46,6 @@ ChartJS.register(ArcElement, BarElement, CategoryScale, LinearScale, Tooltip, Le
 const GoalStatusAtiva = 100000000;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
-
-function buildIncomeMonthFilter(ym: string): string {
-  const [year, month] = ym.split("-").map(Number);
-  const nextMonth = month === 12 ? 1 : month + 1;
-  const nextYear = month === 12 ? year + 1 : year;
-  const start = `${year}-${String(month).padStart(2, "0")}-01T00:00:00Z`;
-  const end = `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00Z`;
-  return `statecode eq 0 and cr6ca_income_date ge ${start} and cr6ca_income_date lt ${end}`;
-}
-
-/** ["2025-12", "2026-01", ..., "2026-05"] — current month is last */
-function last6MonthKeys(referenceMonthKey: string): string[] {
-  const [referenceYear, referenceMonth] = referenceMonthKey.split("-").map(Number);
-  const referenceDate = new Date(referenceYear, referenceMonth - 1, 1);
-  const keys: string[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(referenceDate.getFullYear(), referenceDate.getMonth() - i, 1);
-    keys.push(monthKey(d));
-  }
-  return keys;
-}
 
 function monthLabel(ym: string): string {
   const [year, month] = ym.split("-").map(Number);
@@ -78,172 +55,211 @@ function monthLabel(ym: string): string {
   });
 }
 
+function monthLongLabel(ym: string): string {
+  const [year, month] = ym.split("-").map(Number);
+  return new Date(year, month - 1, 1).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function calendarMonthKeyFromIso(value: string | undefined): string | null {
+  if (!value) return null;
+  return value.slice(0, 7);
+}
+
+function numericValue(value: unknown): number {
+  if (typeof value === "number") return value;
+  if (typeof value === "string") {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+  return 0;
+}
+
+function firstError(...errors: Array<string | undefined>): string | undefined {
+  return errors.find(Boolean);
+}
+
+function selectedMonthBadge(selectedMonthKey: string, currentMonthKey: string): string | null {
+  if (selectedMonthKey === currentMonthKey) return null;
+  return selectedMonthKey < currentMonthKey ? "Mês anterior" : "Mês futuro";
+}
+
+function ErrorMessage({ message }: { message: string }) {
+  return <p className="py-8 text-center text-sm text-destructive">{message}</p>;
+}
+
+function LoadingMessage() {
+  return <p className="py-8 text-center text-sm text-muted-foreground">Carregando...</p>;
+}
+
+function EmptyExpensesMessage() {
+  return (
+    <p className="py-8 text-sm text-muted-foreground">
+      Sem dados ainda — adicione despesas em <span className="font-medium">Despesas</span>.
+    </p>
+  );
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const [loading, setLoading] = useState(true);
+  const currentMonthKey = monthKey(new Date());
+  const [selectedMonthKey, setSelectedMonthKey] = useState(() => currentMonthKey);
+  const snapshot = useDashboardSnapshot();
+  const dashboardWindow = useDashboardWindow(selectedMonthKey);
 
-  const [expenses6m, setExpenses6m] = useState<Cr6ca_expenses[]>([]);
-  const [incomesMonth, setIncomesMonth] = useState<Cr6ca_incomes[]>([]);
-  const [budgetAllowed, setBudgetAllowed] = useState<number | null>(null);
-  const [categories, setCategories] = useState<Cr6ca_categories[]>([]);
-  const [positions, setPositions] = useState<Cr6ca_positions[]>([]);
-  const [goals, setGoals] = useState<Cr6ca_goals[]>([]);
+  const handleMonthChange = (value: string) => {
+    setSelectedMonthKey(value || monthKey(new Date()));
+  };
 
-  const currentExpenseMonthKey = expenseMonthKey(new Date());
-  const expenseMonthKeys6 = last6MonthKeys(currentExpenseMonthKey);
-  const { start: sixMonthsAgoStart } = getExpenseMonthBounds(expenseMonthKeys6[0]);
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-
-      const [expRes, incRes, budgetAllowedRes, catRes, posRes, goalRes] = await Promise.all([
-        Cr6ca_expensesService.getAll({
-          filter: `statecode eq 0 and cr6ca_expense_date ge ${sixMonthsAgoStart}T00:00:00Z`,
-          select: [
-            "cr6ca_expenseid",
-            "cr6ca_name",
-            "cr6ca_amount",
-            "cr6ca_expense_date",
-            "_cr6ca_category_value",
-          ],
-          orderBy: ["cr6ca_expense_date desc"],
-        }),
-        Cr6ca_incomesService.getAll({
-          filter: buildIncomeMonthFilter(monthKey(new Date())),
-          select: ["cr6ca_incomeid", "cr6ca_amount", "cr6ca_income_date"],
-        }),
-        (async (): Promise<number | null> => {
-          const planRes = await Cr6ca_budgetsService.getAll({
-            filter: `statecode eq 0 and cr6ca_name eq '${CANONICAL_BUDGET_NAME}'`,
-            select: ["cr6ca_budgetid", "cr6ca_name", "cr6ca_month", "cr6ca_year"],
-            orderBy: ["modifiedon desc"],
-          });
-          if (!planRes.success) return null;
-
-          const canonical = resolveCanonicalBudget(planRes.data);
-          if (!canonical) return null;
-
-          const bcRes = await Cr6ca_budgetcategoriesService.getAll({
-            filter: `_cr6ca_budget_value eq ${canonical.cr6ca_budgetid} and statecode eq 0`,
-            select: ["cr6ca_allocated_amount", "_cr6ca_category_value"],
-          });
-          if (!bcRes.success) return null;
-
-          const byCategory = new Map<string, number>();
-          for (const row of bcRes.data) {
-            const categoryId = row._cr6ca_category_value;
-            if (!categoryId || byCategory.has(categoryId)) continue;
-            byCategory.set(categoryId, row.cr6ca_allocated_amount ?? 0);
-          }
-
-          let total = 0;
-          for (const value of byCategory.values()) total += value;
-          return total;
-        })(),
-        Cr6ca_categoriesService.getAll({
-          filter: "statecode eq 0",
-          select: ["cr6ca_categoryid", "cr6ca_name", "cr6ca_color", "cr6ca_icon"],
-          orderBy: ["cr6ca_name asc"],
-        }),
-        Cr6ca_positionsService.getAll({
-          filter: "statecode eq 0",
-          select: [
-            "cr6ca_positionid",
-            "cr6ca_quantity",
-            "cr6ca_current_price",
-            "cr6ca_average_price",
-          ],
-        }),
-        Cr6ca_goalsService.getAll({
-          filter: `statecode eq 0 and cr6ca_status eq ${GoalStatusAtiva}`,
-          select: ["cr6ca_goalid", "cr6ca_target_amount", "cr6ca_current_amount"],
-        }),
-      ]);
-
-      if (expRes.success) setExpenses6m(expRes.data);
-      if (incRes.success) setIncomesMonth(incRes.data);
-      setBudgetAllowed(budgetAllowedRes);
-      if (catRes.success) setCategories(catRes.data);
-      if (posRes.success) setPositions(posRes.data);
-      if (goalRes.success) setGoals(goalRes.data);
-
-      setLoading(false);
-    }
-
-    load();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const { assets, categories, positions, rfContributions, goals, manualAdjustments, wealthIncomes, wealthExpenses, budgetAllowed } = snapshot.data;
+  const { expenses, incomes, installments } = dashboardWindow.data;
 
   // ── Derived data ─────────────────────────────────────────────────────────
 
-  const expensesThisMonth = expenses6m.filter((e) => {
-    if (!e.cr6ca_expense_date) return false;
-    return expenseMonthKeyFromIso(e.cr6ca_expense_date) === currentExpenseMonthKey;
+  const selectedExpenses = expenses.filter((expense) => {
+    if (!expense.cr6ca_expense_date) return false;
+    return expenseMonthKeyFromIso(expense.cr6ca_expense_date) === selectedMonthKey;
   });
-
-  const categoryMap = new Map(categories.map((c) => [c.cr6ca_categoryid, c]));
-
-  // KPI 1: Saldo
-  const totalExpensesMonth = expensesThisMonth.reduce(
-    (acc, e) => acc + (e.cr6ca_amount ?? 0),
-    0
-  );
-  const totalIncomesMonth = incomesMonth.reduce(
-    (acc, i) => acc + (i.cr6ca_amount ?? 0),
-    0
-  );
+  const selectedSpendByMonth = computeMonthlySpend(expenses, [selectedMonthKey]);
+  const totalExpensesMonth = selectedSpendByMonth.get(selectedMonthKey) ?? 0;
+  const totalIncomesMonth = incomes
+    .filter((income) => calendarMonthKeyFromIso(income.cr6ca_income_date) === selectedMonthKey)
+    .reduce((sum, income) => sum + numericValue(income.cr6ca_amount), 0);
   const saldo = totalIncomesMonth - totalExpensesMonth;
 
-  // KPI 2: Orçamento usado
-  const budgetAllowedValue = budgetAllowed ?? 0;
+  const activeGoals = goals.filter(
+    (goal) => (goal.cr6ca_status as unknown as number | undefined) === GoalStatusAtiva
+  );
+  const goalsTotalTarget = activeGoals.reduce(
+    (sum, goal) => sum + numericValue(goal.cr6ca_target_amount),
+    0
+  );
+  const goalsTotalCurrent = activeGoals.reduce(
+    (sum, goal) => sum + numericValue(goal.cr6ca_current_amount),
+    0
+  );
+  const goalsPct = goalsTotalTarget > 0 ? Math.min((goalsTotalCurrent / goalsTotalTarget) * 100, 100) : 0;
+
   const budgetPct =
-    budgetAllowedValue > 0
-      ? Math.min((totalExpensesMonth / budgetAllowedValue) * 100, 100)
-      : 0;
+    budgetAllowed && budgetAllowed > 0 ? Math.min((totalExpensesMonth / budgetAllowed) * 100, 100) : 0;
 
-  // KPI 3: Total investido
-  const totalInvestido = positions.reduce(
-    (acc, p) => acc + (p.cr6ca_quantity ?? 0) * (p.cr6ca_current_price ?? 0),
-    0
+  const accumulatedWealth = computeAccumulatedWealth({
+    incomes: wealthIncomes,
+    expenses: wealthExpenses,
+    assets,
+    positions,
+    rfContributions,
+    manualAdjustments,
+  });
+  const totalInvestido = computeInvestmentsCurrentValue(assets, positions, rfContributions);
+
+  const monthDataError = firstError(dashboardWindow.errors.expenses, dashboardWindow.errors.incomes);
+  const expenseDataError = dashboardWindow.errors.expenses;
+  const categoryDataError = snapshot.errors.categories;
+  const portfolioError = firstError(
+    snapshot.errors.assets,
+    snapshot.errors.positions,
+    snapshot.errors.rfContributions
+  );
+  const wealthError = firstError(
+    portfolioError,
+    snapshot.errors.wealthIncomes,
+    snapshot.errors.wealthExpenses,
+    snapshot.errors.manualAdjustments
   );
 
-  // KPI 4: Metas
-  const goalsTotalTarget = goals.reduce(
-    (acc, g) => acc + (g.cr6ca_target_amount ?? 0),
-    0
-  );
-  const goalsTotalCurrent = goals.reduce(
-    (acc, g) => acc + (g.cr6ca_current_amount ?? 0),
-    0
-  );
-  const goalsPct =
-    goalsTotalTarget > 0
-      ? Math.min((goalsTotalCurrent / goalsTotalTarget) * 100, 100)
-      : 0;
+  const kpiStates: {
+    accumulatedWealth: CardState<{ total: number }>;
+    monthBalance: CardState<{ balance: number; incomes: number; expenses: number }>;
+    budget: CardState<{ spent: number; allowed: number; percent: number }>;
+    totalInvested: CardState<{ total: number }>;
+    goals: CardState<{ current: number; target: number; percent: number }>;
+  } = {
+    accumulatedWealth: snapshot.loading
+      ? { status: "loading" }
+      : wealthError
+        ? { status: "error", message: wealthError }
+        : assets.length === 0 && positions.length === 0 && rfContributions.length === 0 && wealthIncomes.length === 0 && wealthExpenses.length === 0 && manualAdjustments.length === 0
+          ? { status: "empty" }
+          : { status: "ready", data: { total: accumulatedWealth.totalAccumulated } },
+    monthBalance: dashboardWindow.loading
+      ? { status: "loading" }
+      : monthDataError
+        ? { status: "error", message: monthDataError }
+        : selectedExpenses.length === 0 && totalIncomesMonth === 0
+          ? { status: "empty" }
+          : { status: "ready", data: { balance: saldo, incomes: totalIncomesMonth, expenses: totalExpensesMonth } },
+    budget: snapshot.loading || dashboardWindow.loading
+      ? { status: "loading" }
+      : firstError(snapshot.errors.budget, expenseDataError)
+        ? { status: "error", message: firstError(snapshot.errors.budget, expenseDataError) ?? "Erro ao carregar orçamento." }
+        : budgetAllowed === null
+          ? { status: "empty" }
+          : { status: "ready", data: { spent: totalExpensesMonth, allowed: budgetAllowed, percent: budgetPct } },
+    totalInvested: snapshot.loading
+      ? { status: "loading" }
+      : portfolioError
+        ? { status: "error", message: portfolioError }
+        : assets.length === 0 && positions.length === 0 && rfContributions.length === 0
+          ? { status: "empty" }
+          : { status: "ready", data: { total: totalInvestido } },
+    goals: snapshot.loading
+      ? { status: "loading" }
+      : snapshot.errors.goals
+        ? { status: "error", message: snapshot.errors.goals }
+        : activeGoals.length === 0
+          ? { status: "empty" }
+          : { status: "ready", data: { current: goalsTotalCurrent, target: goalsTotalTarget, percent: goalsPct } },
+  };
 
-  // ── Doughnut: expenses by category (this month) ───────────────────────────
+  // ── Trend: 12-month line chart ───────────────────────────────────────────
+  const referenceDate = new Date();
+  const forecast = computeExpenseForecast(expenses, referenceDate);
+  const trendPoints = buildDashboardTrendSeries({
+    selectedMonthKey,
+    expenses,
+    incomes,
+    installments,
+    referenceDate,
+    forecast,
+  });
+  const trendError = firstError(
+    dashboardWindow.errors.expenses,
+    dashboardWindow.errors.incomes,
+    dashboardWindow.errors.installments
+  );
+
+  // ── Doughnut: expenses by category ───────────────────────────────────────
+  const categoryMap = new Map(categories.map((category) => [category.cr6ca_categoryid, category]));
   const categorySpend = new Map<string, number>();
-  for (const e of expensesThisMonth) {
-    const catId = e._cr6ca_category_value ?? "__sem_categoria__";
-    categorySpend.set(catId, (categorySpend.get(catId) ?? 0) + (e.cr6ca_amount ?? 0));
+  for (const expense of selectedExpenses) {
+    const categoryId = expense._cr6ca_category_value ?? "__sem_categoria__";
+    categorySpend.set(categoryId, (categorySpend.get(categoryId) ?? 0) + numericValue(expense.cr6ca_amount));
   }
 
   const doughnutLabels: string[] = [];
   const doughnutValues: number[] = [];
   const doughnutColors: string[] = [];
-
   const FALLBACK_COLORS = [
-    "#6b7280", "#3b82f6", "#10b981", "#f59e0b",
-    "#ef4444", "#8b5cf6", "#ec4899", "#14b8a6",
+    "#6b7280",
+    "#3b82f6",
+    "#10b981",
+    "#f59e0b",
+    "#ef4444",
+    "#8b5cf6",
+    "#ec4899",
+    "#14b8a6",
   ];
 
   let fallbackIdx = 0;
-  categorySpend.forEach((amount, catId) => {
-    const cat = categoryMap.get(catId);
-    doughnutLabels.push(cat?.cr6ca_name ?? "Sem categoria");
+  categorySpend.forEach((amount, categoryId) => {
+    const category = categoryMap.get(categoryId);
+    doughnutLabels.push(category?.cr6ca_name ?? "Sem categoria");
     doughnutValues.push(amount);
-    doughnutColors.push(cat?.cr6ca_color ?? FALLBACK_COLORS[fallbackIdx++ % FALLBACK_COLORS.length]);
+    doughnutColors.push(category?.cr6ca_color ?? FALLBACK_COLORS[fallbackIdx++ % FALLBACK_COLORS.length]);
   });
 
   const doughnutData = {
@@ -258,24 +274,19 @@ export default function DashboardPage() {
     ],
   };
 
-  // ── Bar: expenses by month (last 6 months) ────────────────────────────────
-  const spendByMonth = new Map<string, number>();
-  for (const mk of expenseMonthKeys6) spendByMonth.set(mk, 0);
-
-  for (const e of expenses6m) {
-    if (!e.cr6ca_expense_date) continue;
-    const mk = expenseMonthKeyFromIso(e.cr6ca_expense_date);
-    if (spendByMonth.has(mk)) {
-      spendByMonth.set(mk, (spendByMonth.get(mk) ?? 0) + (e.cr6ca_amount ?? 0));
-    }
-  }
-
+  // ── Bar: expenses by month ───────────────────────────────────────────────
+  const expenseMonthKeys6 = buildDashboardMonthWindow(selectedMonthKey, {
+    monthsBefore: 5,
+    monthsAfter: 0,
+  });
+  const spendByMonth = computeMonthlySpend(expenses, expenseMonthKeys6);
+  const barValues = expenseMonthKeys6.map((key) => spendByMonth.get(key) ?? 0);
   const barData = {
     labels: expenseMonthKeys6.map(monthLabel),
     datasets: [
       {
         label: "Gastos (R$)",
-        data: expenseMonthKeys6.map((mk) => spendByMonth.get(mk) ?? 0),
+        data: barValues,
         backgroundColor: "#3b82f6",
         borderRadius: 4,
       },
@@ -297,140 +308,62 @@ export default function DashboardPage() {
   };
 
   // ── Top 5 maiores gastos do mês ───────────────────────────────────────────
-  const top5 = [...expensesThisMonth]
-    .sort((a, b) => (b.cr6ca_amount ?? 0) - (a.cr6ca_amount ?? 0))
+  const top5 = [...selectedExpenses]
+    .sort((a, b) => numericValue(b.cr6ca_amount) - numericValue(a.cr6ca_amount))
     .slice(0, 5);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
-  if (loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
+  const badgeText = selectedMonthBadge(selectedMonthKey, currentMonthKey);
+  const globalLoading = snapshot.loading && dashboardWindow.loading;
+  const selectedMonthDescription = monthLongLabel(selectedMonthKey);
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">
-          Visão consolidada —{" "}
-          {new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-bold">Dashboard</h1>
+            {badgeText ? <Badge variant="outline">{badgeText}</Badge> : null}
+            {globalLoading ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Visão consolidada — <span className={cn(badgeText && "font-medium text-foreground")}>{selectedMonthDescription}</span>
+          </p>
+        </div>
+
+        <Input
+          type="month"
+          value={selectedMonthKey}
+          onChange={(event) => handleMonthChange(event.currentTarget.value)}
+          className="w-44"
+        />
       </div>
 
       {/* ── Seção 1: KPI Cards ─────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Saldo do mês */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Saldo do mês
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p
-              className={cn(
-                "text-2xl font-bold",
-                saldo >= 0 ? "text-green-600" : "text-red-600"
-              )}
-            >
-              {formatBRL(saldo)}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Receitas: {formatBRL(totalIncomesMonth)} · Despesas:{" "}
-              {formatBRL(totalExpensesMonth)}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Orçamento usado */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Orçamento usado
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {budgetAllowed !== null ? (
-              <>
-                <p className="text-2xl font-bold">
-                  {budgetPct.toFixed(0)}%
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatBRL(totalExpensesMonth)} / {formatBRL(budgetAllowedValue)}
-                </p>
-                <Progress
-                  value={budgetPct}
-                  className={cn("mt-2 h-2", budgetPct >= 90 && "[&>div]:bg-red-500")}
-                />
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Sem dados ainda — configure o orçamento em{" "}
-                <span className="font-medium">Orçamento</span>.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Total investido */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total investido
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {positions.length > 0 ? (
-              <p className="text-2xl font-bold">{formatBRL(totalInvestido)}</p>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Sem dados ainda — adicione posições em{" "}
-                <span className="font-medium">Portfólio</span>.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Progresso das metas */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Progresso das metas
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {goals.length > 0 ? (
-              <>
-                <p className="text-2xl font-bold">{goalsPct.toFixed(0)}%</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {formatBRL(goalsTotalCurrent)} / {formatBRL(goalsTotalTarget)}
-                </p>
-                <Progress value={goalsPct} className="mt-2 h-2" />
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Sem dados ainda — adicione metas em{" "}
-                <span className="font-medium">Metas</span>.
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <DashboardKpiCards {...kpiStates} />
 
       {/* ── Seção 2: Gráficos ─────────────────────────────────────────────── */}
+      <DashboardTrendChart
+        points={trendPoints}
+        forecast={forecast}
+        loading={dashboardWindow.loading}
+        error={trendError}
+      />
+
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Gastos por categoria */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Gastos por categoria — mês atual</CardTitle>
+            <CardTitle className="text-base">Gastos por categoria — {selectedMonthDescription}</CardTitle>
           </CardHeader>
           <CardContent className="flex items-center justify-center">
-            {doughnutValues.length > 0 ? (
+            {dashboardWindow.loading || snapshot.loading ? (
+              <LoadingMessage />
+            ) : firstError(expenseDataError, categoryDataError) ? (
+              <ErrorMessage message={firstError(expenseDataError, categoryDataError) ?? "Erro ao carregar categorias."} />
+            ) : doughnutValues.length > 0 ? (
               <div className="w-full max-w-xs">
                 <Doughnut
                   data={doughnutData}
@@ -440,8 +373,7 @@ export default function DashboardPage() {
                       legend: { position: "bottom" },
                       tooltip: {
                         callbacks: {
-                          label: (ctx) =>
-                            ` ${formatBRL(ctx.parsed as number)}`,
+                          label: (ctx) => ` ${formatBRL(ctx.parsed as number)}`,
                         },
                       },
                     },
@@ -449,10 +381,7 @@ export default function DashboardPage() {
                 />
               </div>
             ) : (
-              <p className="py-8 text-sm text-muted-foreground">
-                Sem dados ainda — adicione despesas em{" "}
-                <span className="font-medium">Despesas</span>.
-              </p>
+              <EmptyExpensesMessage />
             )}
           </CardContent>
         </Card>
@@ -460,16 +389,17 @@ export default function DashboardPage() {
         {/* Gastos por mês */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Gastos por mês — últimos 6 meses</CardTitle>
+            <CardTitle className="text-base">Gastos por mês — 6 meses até {selectedMonthDescription}</CardTitle>
           </CardHeader>
           <CardContent>
-            {expenses6m.length > 0 ? (
+            {dashboardWindow.loading ? (
+              <LoadingMessage />
+            ) : expenseDataError ? (
+              <ErrorMessage message={expenseDataError} />
+            ) : barValues.some((value) => value > 0) ? (
               <Bar data={barData} options={barOptions} />
             ) : (
-              <p className="py-8 text-sm text-muted-foreground">
-                Sem dados ainda — adicione despesas em{" "}
-                <span className="font-medium">Despesas</span>.
-              </p>
+              <EmptyExpensesMessage />
             )}
           </CardContent>
         </Card>
@@ -478,7 +408,7 @@ export default function DashboardPage() {
       {/* ── Seção 3: Top 5 maiores gastos do mês ─────────────────────────── */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Top 5 maiores gastos do mês</CardTitle>
+          <CardTitle className="text-base">Top 5 maiores gastos — {selectedMonthDescription}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <Table>
@@ -491,44 +421,48 @@ export default function DashboardPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {top5.length === 0 ? (
+              {dashboardWindow.loading || snapshot.loading ? (
                 <TableRow>
-                  <TableCell
-                    colSpan={4}
-                    className="py-8 text-center text-muted-foreground"
-                  >
-                    Sem dados ainda — adicione despesas em{" "}
-                    <span className="font-medium">Despesas</span>.
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    Carregando...
+                  </TableCell>
+                </TableRow>
+              ) : firstError(expenseDataError, categoryDataError) ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-destructive">
+                    {firstError(expenseDataError, categoryDataError)}
+                  </TableCell>
+                </TableRow>
+              ) : top5.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-8 text-center text-muted-foreground">
+                    Sem dados ainda — adicione despesas em <span className="font-medium">Despesas</span>.
                   </TableCell>
                 </TableRow>
               ) : (
                 top5.map((expense) => {
-                  const cat = categoryMap.get(expense._cr6ca_category_value ?? "");
+                  const category = categoryMap.get(expense._cr6ca_category_value ?? "");
                   return (
                     <TableRow key={expense.cr6ca_expenseid}>
                       <TableCell className="text-sm">
-                        {expense.cr6ca_expense_date
-                          ? formatDateBR(expense.cr6ca_expense_date)
-                          : "—"}
+                        {expense.cr6ca_expense_date ? formatDateBR(expense.cr6ca_expense_date) : "—"}
                       </TableCell>
-                      <TableCell className="font-medium">
-                        {expense.cr6ca_name ?? "—"}
-                      </TableCell>
+                      <TableCell className="font-medium">{expense.cr6ca_name ?? "—"}</TableCell>
                       <TableCell>
-                        {cat ? (
+                        {category ? (
                           <Badge
                             className="gap-1 text-white"
-                            style={{ backgroundColor: cat.cr6ca_color ?? "#6b7280" }}
+                            style={{ backgroundColor: category.cr6ca_color ?? "#6b7280" }}
                           >
-                            <DynamicIcon name={cat.cr6ca_icon} className="h-3 w-3" />
-                            {cat.cr6ca_name}
+                            <DynamicIcon name={category.cr6ca_icon} className="h-3 w-3" />
+                            {category.cr6ca_name}
                           </Badge>
                         ) : (
                           <span className="text-muted-foreground">—</span>
                         )}
                       </TableCell>
                       <TableCell className="text-right font-bold">
-                        {formatBRL(expense.cr6ca_amount ?? 0)}
+                        {formatBRL(numericValue(expense.cr6ca_amount))}
                       </TableCell>
                     </TableRow>
                   );

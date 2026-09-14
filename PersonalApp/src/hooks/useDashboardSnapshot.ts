@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Cr6ca_assets } from "@/generated/models/Cr6ca_assetsModel";
+import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
 import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
@@ -9,6 +10,7 @@ import type { Cr6ca_wealthadjustments } from "@/generated/models/Cr6ca_wealthadj
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
 import { Cr6ca_budgetcategoriesService } from "@/generated/services/Cr6ca_budgetcategoriesService";
 import { Cr6ca_budgetsService } from "@/generated/services/Cr6ca_budgetsService";
+import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
 import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import { Cr6ca_incomesService } from "@/generated/services/Cr6ca_incomesService";
@@ -24,6 +26,7 @@ import { CANONICAL_BUDGET_NAME, resolveCanonicalBudget } from "@/lib/budget";
 const INCOME_SELECT = ["cr6ca_incomeid", "cr6ca_amount", "cr6ca_income_date", "cr6ca_source"];
 const EXPENSE_SELECT = ["cr6ca_expenseid", "cr6ca_amount", "cr6ca_expense_date"];
 const ASSET_SELECT = ["cr6ca_assetid", "cr6ca_type", "cr6ca_name", "cr6ca_ticker"];
+const CATEGORY_SELECT = ["cr6ca_categoryid", "cr6ca_name", "cr6ca_color", "cr6ca_icon"];
 const POSITION_SELECT = [
   "cr6ca_positionid",
   "cr6ca_quantity",
@@ -50,6 +53,7 @@ const ADJUSTMENT_SELECT = [
 
 export interface DashboardSnapshot {
   assets: Cr6ca_assets[];
+  categories: Cr6ca_categories[];
   positions: Cr6ca_positions[];
   rfContributions: Cr6ca_rf_contributions[];
   goals: Cr6ca_goals[];
@@ -61,6 +65,7 @@ export interface DashboardSnapshot {
 
 export type SnapshotSource =
   | "assets"
+  | "categories"
   | "positions"
   | "rfContributions"
   | "goals"
@@ -75,6 +80,7 @@ type SourceResult<T> =
 
 const EMPTY_SNAPSHOT: DashboardSnapshot = {
   assets: [],
+  categories: [],
   positions: [],
   rfContributions: [],
   goals: [],
@@ -151,6 +157,7 @@ export function useDashboardSnapshot(): {
 
       const [
         assetsRes,
+        categoriesRes,
         positionsRes,
         rfContributionsRes,
         goalsRes,
@@ -162,6 +169,11 @@ export function useDashboardSnapshot(): {
         toSourceResult(Cr6ca_assetsService.getAll({
           filter: "statecode eq 0",
           select: ASSET_SELECT,
+        })),
+        toSourceResult(Cr6ca_categoriesService.getAll({
+          filter: "statecode eq 0",
+          select: CATEGORY_SELECT,
+          orderBy: ["cr6ca_name asc"],
         })),
         toSourceResult(Cr6ca_positionsService.getAll({
           filter: "statecode eq 0",
@@ -198,6 +210,9 @@ export function useDashboardSnapshot(): {
 
       if (assetsRes.success) nextData.assets = assetsRes.data;
       else nextErrors.assets = errorMessage(assetsRes, "Erro ao carregar ativos.");
+
+      if (categoriesRes.success) nextData.categories = categoriesRes.data;
+      else nextErrors.categories = errorMessage(categoriesRes, "Erro ao carregar categorias.");
 
       if (positionsRes.success) nextData.positions = positionsRes.data;
       else nextErrors.positions = errorMessage(positionsRes, "Erro ao carregar posições.");
