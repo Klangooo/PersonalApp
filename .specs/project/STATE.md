@@ -24,6 +24,10 @@
 | 2026-07-31 | Plano global identificado por nome "Orçamento Padrão" + month/year nulos | Convenção simples sem mudança de schema no Dataverse |
 | 2026-07-31 | Workaround padrão de deploy para erro TLS local no `power-apps push` | Em caso de `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, executar deploy com `NODE_TLS_REJECT_UNAUTHORIZED=0` no terminal da sessão |
 | 2026-08-12 | Token brapi.dev armazenado como Environment Variable no Power Platform | Nunca hardcoded no Flow; garante segurança e facilidade de rotação |
+| 2026-09-18 | Cotações semanais usam a API gratuita Tigzig (Yahoo Finance) | Não exige chave de API e atende ativos brasileiros (`.SA`) e internacionais com até 25 tickers por requisição |
+| 2026-09-18 | Flow de cotações divide os tickers em lotes de 25 | Respeita o limite da API e reduz chamadas HTTP, sem impedir carteiras com mais de 25 ativos |
+| 2026-09-18 | Loops de composição de rendimento RF executam sequencialmente | A variável acumuladora do Power Automate sofria condição de corrida quando as iterações padrão eram paralelas, subestimando valores de CDI/SELIC/IPCA |
+| 2026-09-18 | Tesouro Selic pós-fixado usa 100% da série diária Selic | O rendimento acumulado exibido pelo banco não é um percentual contratual da Selic; tratá-lo como multiplicador subestimava o saldo |
 | 2026-08-12 | Cálculo de rendimento RF feito pelo Power Automate Flow (não no frontend) | Frontend não chama BCB SGS diretamente; app fica resiliente a indisponibilidade de API e sem depender de conexão na sessão do usuário |
 | 2026-08-12 | `cr6ca_target_allocation` em `cr6ca_assets` não removido fisicamente | Schema change destrutivo evitado; campo ignorado no código novo — remoção física em ciclo posterior |
 | 2026-08-12 | Categorias de alocação são entidade separada (`cr6ca_alloc_categories`), não os tipos de ativo | Permite criação livre de categorias pelo usuário sem afetar o enum de tipo de ativo |

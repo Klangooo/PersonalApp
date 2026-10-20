@@ -46,18 +46,18 @@ describe("calcUpdatedRfValue", () => {
     expect(result).toBeCloseTo(1005.01, 1);
   });
 
-  it("SELIC 110% por 10 dias → aplica fator de taxa corretamente", () => {
+  it("SELIC pós-fixada por 10 dias → usa 100% da taxa diária", () => {
     const targetDate = new Date("2026-09-11");
     const result = calcUpdatedRfValue({
       principal: 1000,
       contributionDate: "2026-09-01",
       indexer: RfIndexer.SELIC,
-      rate: 110,
+      rate: 22.08,
       selicDailyRate: 0.05,
       targetDate,
     });
-    // 1000 * (1 + 0.0005 * 1.1)^10 = 1005.51
-    expect(result).toBeGreaterThan(1005.01);
+    // O campo rate não representa percentual da Selic para títulos pós-fixados.
+    expect(result).toBeCloseTo(1005.01, 1);
   });
 
   it("TaxaFixa 12% a.a. → calcula valor acumulado", () => {

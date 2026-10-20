@@ -195,7 +195,7 @@ export function calcUpdatedRfValue(params: CalcRfValueParams): number {
     const dailyRate = (cdiDailyRate / 100) * rateFactor;
     multiplier = Math.pow(1 + dailyRate, daysElapsed);
   } else if (indexer === RfIndexer.SELIC) {
-    const dailyRate = (selicDailyRate / 100) * rateFactor;
+    const dailyRate = selicDailyRate / 100;
     multiplier = Math.pow(1 + dailyRate, daysElapsed);
   } else if (indexer === RfIndexer.IPCA) {
     const monthlyIpca = ipcaMonthlyRate / 100;

@@ -93,6 +93,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
   async function handleSubmit() {
     const isRf = parseInt(form.type, 10) === AssetType.RendaFixa;
     const isCaixinha = isRf && parseInt(form.rfSubtype, 10) === RfSubType.Caixinha;
+    const isSelic = isRf && parseInt(form.rfIndexer, 10) === RfIndexer.SELIC;
     const requiresPosition =
       parseInt(form.type, 10) === AssetType.Acao ||
       parseInt(form.type, 10) === AssetType.FII;
@@ -102,7 +103,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
       setError("Preencha os campos obrigatórios.");
       return;
     }
-    if (isRf && (!form.rfSubtype || (!isCaixinha && !form.rfIndexer) || !form.rfRate)) {
+    if (isRf && (!form.rfSubtype || (!isCaixinha && !form.rfIndexer) || (!isSelic && !form.rfRate))) {
       setError("Preencha os campos de Renda Fixa.");
       return;
     }
@@ -123,7 +124,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
     if (isRf) {
       payload.cr6ca_rf_subtype = parseInt(form.rfSubtype, 10);
       payload.cr6ca_rf_indexer = isCaixinha ? RfIndexer.CDI : parseInt(form.rfIndexer, 10);
-      payload.cr6ca_rf_rate = parseFloat(form.rfRate);
+      payload.cr6ca_rf_rate = isSelic ? null : parseFloat(form.rfRate);
     }
 
     const res = asset
@@ -280,28 +281,35 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
                   </Select>
                 </div>
               )}
-              <div className="space-y-1">
-                <Label htmlFor="ast-rf-rate">
-                  {form.rfSubtype === String(RfSubType.Caixinha)
-                    ? "Rendimento (% do CDI) *"
-                    : "Taxa *"}
-                </Label>
-                <div className="flex items-center gap-1">
-                  <Input
-                    id="ast-rf-rate"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.rfRate}
-                    onChange={(e) => set("rfRate", e.target.value)}
-                    placeholder={
-                      form.rfSubtype === String(RfSubType.Caixinha)
-                        ? "Ex: 100 (para 100% do CDI)"
-                        : "Ex: 115 (para 115% CDI) ou 12.5 (para 12,5% a.a.)"
-                    }
-                  />
+              {form.rfIndexer === String(RfIndexer.SELIC) &&
+              form.rfSubtype !== String(RfSubType.Caixinha) ? (
+                <p className="text-sm text-muted-foreground">
+                  O rendimento será calculado com 100% da taxa Selic diária.
+                </p>
+              ) : (
+                <div className="space-y-1">
+                  <Label htmlFor="ast-rf-rate">
+                    {form.rfSubtype === String(RfSubType.Caixinha)
+                      ? "Rendimento (% do CDI) *"
+                      : "Taxa *"}
+                  </Label>
+                  <div className="flex items-center gap-1">
+                    <Input
+                      id="ast-rf-rate"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.rfRate}
+                      onChange={(e) => set("rfRate", e.target.value)}
+                      placeholder={
+                        form.rfSubtype === String(RfSubType.Caixinha)
+                          ? "Ex: 100 (para 100% do CDI)"
+                          : "Ex: 115 (para 115% CDI) ou 12.5 (para 12,5% a.a.)"
+                      }
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           )}
 
