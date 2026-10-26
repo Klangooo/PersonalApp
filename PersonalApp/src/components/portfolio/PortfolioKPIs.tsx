@@ -4,9 +4,14 @@ import { formatBRL } from "@/lib/utils";
 interface Props {
   totalInvested: number;
   currentValue: number;
+  valuationComplete?: boolean;
 }
 
-export function PortfolioKPIs({ totalInvested, currentValue }: Props) {
+export function PortfolioKPIs({
+  totalInvested,
+  currentValue,
+  valuationComplete = true,
+}: Props) {
   const lucro = currentValue - totalInvested;
   const lucroPercent = totalInvested > 0 ? (lucro / totalInvested) * 100 : 0;
 
@@ -30,7 +35,9 @@ export function PortfolioKPIs({ totalInvested, currentValue }: Props) {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-2xl font-bold">{formatBRL(currentValue)}</p>
+          <p className="text-2xl font-bold">
+            {valuationComplete ? formatBRL(currentValue) : "Incompleto"}
+          </p>
         </CardContent>
       </Card>
 
@@ -46,15 +53,16 @@ export function PortfolioKPIs({ totalInvested, currentValue }: Props) {
               lucro >= 0 ? "text-green-600" : "text-red-600"
             }`}
           >
-            {formatBRL(lucro)}
+            {valuationComplete ? formatBRL(lucro) : "Incompleto"}
           </p>
           <p
             className={`text-sm ${
               lucro >= 0 ? "text-green-600" : "text-red-600"
             }`}
           >
-            {lucro >= 0 ? "+" : ""}
-            {lucroPercent.toFixed(2)}%
+            {valuationComplete
+              ? `${lucro >= 0 ? "+" : ""}${lucroPercent.toFixed(2)}%`
+              : "Atualize as cotações"}
           </p>
         </CardContent>
       </Card>

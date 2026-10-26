@@ -9,16 +9,16 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import type { Cr6ca_rf_contributions } from "@/generated/models/Cr6ca_rf_contributionsModel";
-import { Cr6ca_rf_contributionsService } from "@/generated/services/Cr6ca_rf_contributionsService";
+import { addRfContribution } from "@/lib/portfolio-operations";
+import { getSaoPauloDateKey } from "@/lib/portfolio-helpers";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   assetId: string;
   assetName: string;
-  contribution: Cr6ca_rf_contributions | null;
   onSaved: () => void;
+  onProcessingChange?: (processing: boolean) => void;
 }
 
 interface FormState {
@@ -26,90 +26,81 @@ interface FormState {
   contributionDate: string;
 }
 
-const DEFAULT_FORM: FormState = {
-  principal: "",
-  contributionDate: new Date().toISOString().split("T")[0],
-};
-
 export function RfContributionFormDialog({
   open,
   onOpenChange,
   assetId,
   assetName,
-  contribution,
   onSaved,
+  onProcessingChange,
 }: Props) {
-  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+  const [form, setForm] = useState<FormState>(() => ({
+    principal: "",
+    contributionDate: getSaoPauloDateKey(),
+  }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    if (contribution) {
-      setForm({
-        principal:
-          contribution.cr6ca_principal != null
-            ? String(contribution.cr6ca_principal)
-            : "",
-        contributionDate:
-          contribution.cr6ca_contribution_date?.split("T")[0] ??
-          new Date().toISOString().split("T")[0],
-      });
-    } else {
-      setForm(DEFAULT_FORM);
-    }
+    setForm({ principal: "", contributionDate: getSaoPauloDateKey() });
     setError(null);
-  }, [open, contribution]);
+  }, [open]);
 
   function set(key: keyof FormState, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
   }
 
   async function handleSubmit() {
-    const principalVal = parseFloat(form.principal);
-    if (!form.principal || isNaN(principalVal) || principalVal <= 0) {
+    const principalVal = Number(form.principal);
+    if (!Number.isFinite(principalVal) || principalVal <= 0) {
       setError("Informe um valor principal válido e maior que zero.");
       return;
     }
-    if (!form.contributionDate) {
-      setError("Informe a data do aporte.");
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(form.contributionDate);
+    const parsedDate = dateMatch ? new Date(`${form.contributionDate}T00:00:00.000Z`) : null;
+    if (
+      !parsedDate ||
+      !Number.isFinite(parsedDate.getTime()) ||
+      parsedDate.toISOString().slice(0, 10) !== form.contributionDate
+    ) {
+      setError("Informe uma data válida para o aporte.");
+      return;
+    }
+    if (form.contributionDate > getSaoPauloDateKey()) {
+      setError("A data do aporte não pode ser futura.");
       return;
     }
     setSaving(true);
     setError(null);
-
-    const autoName = `${assetName} — ${form.contributionDate}`;
-
-    const res = contribution
-      ? await Cr6ca_rf_contributionsService.update(
-          contribution.cr6ca_rf_contributionid,
-          {
-            cr6ca_principal: principalVal,
-            cr6ca_contribution_date: `${form.contributionDate}T00:00:00Z`,
-          } as any
-        )
-      : await Cr6ca_rf_contributionsService.create({
-          cr6ca_name: autoName,
-          cr6ca_principal: principalVal,
-          cr6ca_contribution_date: `${form.contributionDate}T00:00:00Z`,
-          "cr6ca_Asset@odata.bind": `/cr6ca_assets(${assetId})`,
-        } as any);
-
-    if (res.success) {
+    onProcessingChange?.(true);
+    try {
+      await addRfContribution(assetId, principalVal, form.contributionDate);
       onSaved();
       onOpenChange(false);
-    } else {
-      setError(res.error?.message ?? "Erro ao salvar.");
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Não foi possível salvar o aporte."
+      );
+    } finally {
+      setSaving(false);
+      onProcessingChange?.(false);
     }
-    setSaving(false);
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (saving && !nextOpen) return;
+    onOpenChange(nextOpen);
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle>
-            {contribution ? "Editar Aporte" : "Novo Aporte"}
+            Novo Aporte
           </DialogTitle>
           <p className="text-sm text-muted-foreground">{assetName}</p>
         </DialogHeader>
@@ -144,7 +135,7 @@ export function RfContributionFormDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => handleOpenChange(false)}
             disabled={saving}
           >
             Cancelar

@@ -15,6 +15,10 @@ interface Props {
   onDelete: (assetId: string) => void;
   onAddAsset: () => void;
   onManageRfContributions: (assetId: string) => void;
+  onWithdraw: (assetId: string) => void;
+  onSell: (assetId: string) => void;
+  actionBusy?: boolean;
+  outsideRankingAssetIds?: ReadonlySet<string>;
 }
 
 function AssetItem({
@@ -22,19 +26,32 @@ function AssetItem({
   onEdit,
   onDelete,
   onManageRfContributions,
+  onWithdraw,
+  onSell,
+  actionBusy,
+  outsideRanking = false,
 }: {
   asset: AssetRow;
   onEdit: (id: string) => void;
   onDelete: (id: string) => void;
   onManageRfContributions: (id: string) => void;
+  onWithdraw: (id: string) => void;
+  onSell: (id: string) => void;
+  actionBusy: boolean;
+  outsideRanking?: boolean;
 }) {
   const { assetId, ticker, name, type, currentValue, profitLoss, profitLossPct, dailyChangePct, lastUpdated, isStale, rfSubtype, hasPriceFetchError } = asset;
 
   return (
-    <div className="flex items-center gap-3 py-2 border-t first:border-t-0">
+    <div className={`flex items-center gap-3 py-2 border-t first:border-t-0 ${outsideRanking ? "rounded-md bg-yellow-50 px-2 dark:bg-yellow-950/40" : ""}`}>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="font-mono font-medium">{ticker}</span>
+          {outsideRanking && (
+            <Badge variant="outline" className="border-yellow-400 text-yellow-900 dark:border-yellow-700 dark:text-yellow-200">
+              Fora do ranking
+            </Badge>
+          )}
           <Badge style={{ backgroundColor: assetTypeColor(type), color: "#fff" }}>
             {assetTypeLabel(type)}
           </Badge>
@@ -45,16 +62,24 @@ function AssetItem({
             <Badge variant="destructive">Cotação Indisponível</Badge>
           )}
         </div>
-        <p className="text-sm text-muted-foreground truncate">{name}</p>
+        <p className="text-sm text-muted-foreground truncate">
+          {asset.hasCurrentPrice === false
+            ? `${name} · preço de mercado indisponível`
+            : name}
+        </p>
         {type === AssetType.RendaFixa && rfSubtype !== undefined && (
           <p className="text-xs text-muted-foreground">{rfSubtypeLabel(rfSubtype)}</p>
         )}
       </div>
 
       <div className="text-right shrink-0">
-        <p className="font-medium">{formatBRL(currentValue)}</p>
+        <p className="font-medium">
+          {asset.hasCurrentPrice === false ? "—" : formatBRL(currentValue)}
+        </p>
         <p className={`text-sm ${profitLoss >= 0 ? "text-green-600" : "text-red-600"}`}>
-          {profitLoss >= 0 ? "+" : ""}{profitLossPct.toFixed(2)}%
+          {asset.hasCurrentPrice === false
+            ? "—"
+            : `${profitLoss >= 0 ? "+" : ""}${profitLossPct.toFixed(2)}%`}
         </p>
         {(type === AssetType.Acao || type === AssetType.FII) && dailyChangePct !== undefined && (
           <p className={`text-xs ${dailyChangePct >= 0 ? "text-green-500" : "text-red-500"}`}>
@@ -68,14 +93,24 @@ function AssetItem({
 
       <div className="flex gap-1 shrink-0">
         {type === AssetType.RendaFixa && (
-          <Button variant="ghost" size="sm" onClick={() => onManageRfContributions(assetId)}>
-            Aportes
+          <>
+            <Button variant="ghost" size="sm" disabled={actionBusy} onClick={() => onManageRfContributions(assetId)}>
+              Aportes
+            </Button>
+            <Button variant="ghost" size="sm" disabled={actionBusy} onClick={() => onWithdraw(assetId)}>
+              Resgatar
+            </Button>
+          </>
+        )}
+        {(type === AssetType.Acao || type === AssetType.FII) && (
+          <Button variant="ghost" size="sm" disabled={actionBusy} onClick={() => onSell(assetId)}>
+            Vender
           </Button>
         )}
-        <Button variant="ghost" size="icon" onClick={() => onEdit(assetId)}>
+        <Button variant="ghost" size="icon" disabled={actionBusy} onClick={() => onEdit(assetId)}>
           <Pencil className="h-4 w-4" />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => onDelete(assetId)}>
+        <Button variant="ghost" size="icon" disabled={actionBusy} onClick={() => onDelete(assetId)}>
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
@@ -83,7 +118,18 @@ function AssetItem({
   );
 }
 
-export function CategoryAssetList({ categories, assetRows, onEdit, onDelete, onAddAsset, onManageRfContributions }: Props) {
+export function CategoryAssetList({
+  categories,
+  assetRows,
+  onEdit,
+  onDelete,
+  onAddAsset,
+  onManageRfContributions,
+  onWithdraw,
+  onSell,
+  actionBusy = false,
+  outsideRankingAssetIds,
+}: Props) {
   const allCategoryIds = categories.map((c) => c.cr6ca_alloc_categoryid!);
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(
     () => new Set([...allCategoryIds, "__uncategorized__"])
@@ -116,7 +162,7 @@ export function CategoryAssetList({ categories, assetRows, onEdit, onDelete, onA
       <Card>
         <CardContent className="py-12 text-center">
           <p className="text-muted-foreground mb-4">Nenhum ativo cadastrado.</p>
-          <Button onClick={onAddAsset}>
+          <Button onClick={onAddAsset} disabled={actionBusy}>
             <Plus className="mr-2 h-4 w-4" /> Adicionar Ativo
           </Button>
         </CardContent>
@@ -127,7 +173,7 @@ export function CategoryAssetList({ categories, assetRows, onEdit, onDelete, onA
   return (
     <div>
       <div className="flex justify-end mb-3">
-        <Button onClick={onAddAsset}>
+        <Button onClick={onAddAsset} disabled={actionBusy}>
           <Plus className="mr-2 h-4 w-4" />Novo Ativo
         </Button>
       </div>
@@ -164,6 +210,10 @@ export function CategoryAssetList({ categories, assetRows, onEdit, onDelete, onA
                     onEdit={onEdit}
                     onDelete={onDelete}
                     onManageRfContributions={onManageRfContributions}
+                    onWithdraw={onWithdraw}
+                    onSell={onSell}
+                    actionBusy={actionBusy}
+                    outsideRanking={outsideRankingAssetIds?.has(asset.assetId)}
                   />
                 ))}
               </CardContent>
@@ -207,6 +257,10 @@ export function CategoryAssetList({ categories, assetRows, onEdit, onDelete, onA
                   onEdit={onEdit}
                   onDelete={onDelete}
                   onManageRfContributions={onManageRfContributions}
+                  onWithdraw={onWithdraw}
+                  onSell={onSell}
+                  actionBusy={actionBusy}
+                  outsideRanking={outsideRankingAssetIds?.has(asset.assetId)}
                 />
               ))}
             </CardContent>

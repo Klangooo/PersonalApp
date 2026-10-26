@@ -30,6 +30,7 @@ import { useDashboardWindow } from "@/hooks/useDashboardWindow";
 import {
   computeAccumulatedWealth,
   computeInvestmentsCurrentValue,
+  hasUnpricedInvestments,
 } from "@/lib/accumulated-wealth-helpers";
 import {
   buildDashboardMonthWindow,
@@ -114,7 +115,7 @@ export default function DashboardPage() {
     setSelectedMonthKey(value || expenseMonthKey(new Date()));
   };
 
-  const { assets, categories, positions, rfContributions, goals, manualAdjustments, wealthIncomes, wealthExpenses, budgetAllowed } = snapshot.data;
+  const { assets, categories, positions, goals, manualAdjustments, wealthIncomes, wealthExpenses, budgetAllowed } = snapshot.data;
   const { expenses, incomes, installments } = dashboardWindow.data;
 
   // ── Derived data ─────────────────────────────────────────────────────────
@@ -151,18 +152,20 @@ export default function DashboardPage() {
     expenses: wealthExpenses,
     assets,
     positions,
-    rfContributions,
     manualAdjustments,
   });
-  const totalInvestido = computeInvestmentsCurrentValue(assets, positions, rfContributions);
+  const totalInvestido = computeInvestmentsCurrentValue(assets, positions);
 
   const monthDataError = firstError(dashboardWindow.errors.expenses, dashboardWindow.errors.incomes);
   const expenseDataError = dashboardWindow.errors.expenses;
   const categoryDataError = snapshot.errors.categories;
+  const missingQuoteError = hasUnpricedInvestments(assets, positions)
+    ? "Há posições sem cotação de mercado; os valores patrimoniais estão incompletos."
+    : undefined;
   const portfolioError = firstError(
     snapshot.errors.assets,
     snapshot.errors.positions,
-    snapshot.errors.rfContributions
+    missingQuoteError,
   );
   const wealthError = firstError(
     portfolioError,
@@ -182,7 +185,7 @@ export default function DashboardPage() {
       ? { status: "loading" }
       : wealthError
         ? { status: "error", message: wealthError }
-        : assets.length === 0 && positions.length === 0 && rfContributions.length === 0 && wealthIncomes.length === 0 && wealthExpenses.length === 0 && manualAdjustments.length === 0
+        : assets.length === 0 && positions.length === 0 && wealthIncomes.length === 0 && wealthExpenses.length === 0 && manualAdjustments.length === 0
           ? { status: "empty" }
           : { status: "ready", data: { total: accumulatedWealth.totalAccumulated } },
     monthBalance: dashboardWindow.loading
@@ -203,7 +206,7 @@ export default function DashboardPage() {
       ? { status: "loading" }
       : portfolioError
         ? { status: "error", message: portfolioError }
-        : assets.length === 0 && positions.length === 0 && rfContributions.length === 0
+        : assets.length === 0 && positions.length === 0
           ? { status: "empty" }
           : { status: "ready", data: { total: totalInvestido } },
     goals: snapshot.loading

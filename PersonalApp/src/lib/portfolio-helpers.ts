@@ -30,6 +30,7 @@ export interface AssetRow {
   investedValue: number;
   profitLoss: number;
   profitLossPct: number;
+  hasCurrentPrice?: boolean;
   dailyChangePct?: number;
   dailyChange?: number;
   lastUpdated?: string;
@@ -52,23 +53,232 @@ export interface RedistributionSuggestion {
   categoryId: string;
   name: string;
   color: string;
+  action: "apply" | "withdraw";
   suggestedAmount: number;
   currentPct: number;
   projectedPct: number;
 }
 
-export interface RfContributionCalc {
-  principal: number;
+export interface RedistributionResult {
+  status: "ready" | "pending" | "empty";
+  pendingReason?: string;
+  suggestions: RedistributionSuggestion[];
+  amountToApply: number;
+  amountToWithdraw: number;
+  projectedTotal: number;
+}
+
+export interface RfRateObservation {
+  date: string;
+  rate: number;
+}
+
+export interface RfGrowthFactorParams {
+  indexer: number;
+  rate: number;
+  startDate: string;
+  endDate: string;
+  observations: RfRateObservation[];
+  lastIpcaDate?: string;
+}
+
+export interface RfGrowthFactorResult {
+  factor: number;
+  lastIpcaDate?: string;
+}
+
+export interface RfBalanceSummary {
   currentValue: number;
+  investedValue: number;
   profitLoss: number;
   profitLossPct: number;
 }
 
-export interface RfAssetSummary {
-  totalPrincipal: number;
-  totalCurrentValue: number;
-  totalProfitLoss: number;
-  totalProfitLossPct: number;
+function dateKey(value: string): string {
+  const key = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+    throw new Error(`Data inválida para cálculo de rendimento: ${value}`);
+  }
+  const date = new Date(`${key}T00:00:00Z`);
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== key) {
+    throw new Error(`Data inválida para cálculo de rendimento: ${value}`);
+  }
+  return key;
+}
+
+function daysBetween(startDate: string, endDate: string): number {
+  return (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000;
+}
+
+function hasWeekday(startDate: string, endDate: string): boolean {
+  for (let date = new Date(`${startDate}T00:00:00Z`); date < new Date(`${endDate}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + 1)) {
+    const day = date.getUTCDay();
+    if (day !== 0 && day !== 6) return true;
+  }
+  return false;
+}
+
+function annualCompoundFactor(rate: number, days: number): number {
+  if (!Number.isFinite(rate) || rate <= -100) {
+    throw new Error("A taxa anual informada não é válida.");
+  }
+  return Math.pow(1 + rate / 100, days / 365);
+}
+
+export function calcRfGrowthFactor(params: RfGrowthFactorParams): RfGrowthFactorResult {
+  const startDate = dateKey(params.startDate);
+  const endDate = dateKey(params.endDate);
+  const lastIpcaDate = params.lastIpcaDate ? dateKey(params.lastIpcaDate) : undefined;
+  const elapsedDays = daysBetween(startDate, endDate);
+
+  if (elapsedDays < 0) {
+    throw new Error("A data final do rendimento não pode ser anterior à data-base.");
+  }
+  if (elapsedDays === 0) return { factor: 1, lastIpcaDate };
+
+  const observationDates = new Set<string>();
+  const observations = params.observations
+    .map((observation) => {
+      const date = dateKey(observation.date);
+      if (!Number.isFinite(observation.rate)) {
+        throw new Error(`Taxa inválida na série de renda fixa para ${date}.`);
+      }
+      if (observationDates.has(date)) {
+        throw new Error(`Observação duplicada na série de renda fixa para ${date}.`);
+      }
+      observationDates.add(date);
+      return { date, rate: observation.rate };
+    })
+    .filter((observation) => observation.date < endDate)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let factor = 1;
+  let nextIpcaDate = lastIpcaDate;
+
+  if (params.indexer === RfIndexer.CDI || params.indexer === RfIndexer.SELIC) {
+    const dailyObservations = observations.filter(
+      (observation) => observation.date >= startDate,
+    );
+    if (dailyObservations.length === 0 && hasWeekday(startDate, endDate)) {
+      throw new Error(
+        `Não foram encontradas taxas diárias no BCB para o período de ${startDate} até antes de ${endDate}. Aguarde a publicação das taxas e tente novamente; o rendimento não será estimado.`,
+      );
+    }
+    const rateFactor = params.indexer === RfIndexer.CDI ? params.rate / 100 : 1;
+    factor = dailyObservations.reduce((result, observation) => {
+      const dailyFactor = 1 + (observation.rate / 100) * rateFactor;
+      if (dailyFactor <= 0) throw new Error("A série diária contém uma taxa inválida.");
+      return result * dailyFactor;
+    }, 1);
+  } else if (params.indexer === RfIndexer.IPCA) {
+    const monthlyObservations = observations.filter((observation) =>
+      lastIpcaDate
+        ? observation.date > lastIpcaDate
+        : observation.date >= startDate,
+    );
+    for (const observation of monthlyObservations) {
+      const monthlyFactor = 1 + observation.rate / 100;
+      if (monthlyFactor <= 0) throw new Error("A série mensal contém uma taxa inválida.");
+      factor *= monthlyFactor;
+      nextIpcaDate = observation.date;
+    }
+    factor *= annualCompoundFactor(params.rate, elapsedDays);
+  } else if (params.indexer === RfIndexer.TaxaFixa) {
+    factor = annualCompoundFactor(params.rate, elapsedDays);
+  } else {
+    throw new Error("O indexador de renda fixa não é reconhecido.");
+  }
+
+  if (!Number.isFinite(factor) || factor <= 0) {
+    throw new Error("Não foi possível calcular um fator de rendimento válido.");
+  }
+
+  return { factor, lastIpcaDate: nextIpcaDate };
+}
+
+export function calcRfBalanceSummary(
+  currentValue: number | null | undefined,
+  investedValue: number | null | undefined,
+): RfBalanceSummary {
+  if (
+    typeof currentValue !== "number" ||
+    !Number.isFinite(currentValue) ||
+    typeof investedValue !== "number" ||
+    !Number.isFinite(investedValue) ||
+    currentValue < 0 ||
+    investedValue < 0
+  ) {
+    throw new Error("O saldo ou custo remanescente de renda fixa não é válido.");
+  }
+  const profitLoss = currentValue - investedValue;
+  return {
+    currentValue,
+    investedValue,
+    profitLoss,
+    profitLossPct: investedValue === 0 ? 0 : (profitLoss / investedValue) * 100,
+  };
+}
+
+export function calcRfWithdrawal(
+  currentValue: number,
+  investedValue: number,
+  amount: number,
+): { currentValue: number; investedValue: number } {
+  if (
+    !Number.isFinite(currentValue) ||
+    currentValue <= 0 ||
+    !Number.isFinite(investedValue) ||
+    investedValue < 0 ||
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    amount > currentValue
+  ) {
+    throw new Error("O valor do resgate deve ser positivo e não pode exceder o saldo atual.");
+  }
+  const remainingValue = Number((currentValue - amount).toFixed(2));
+  const remainingCost =
+    remainingValue === 0
+      ? 0
+      : Number((investedValue * (remainingValue / currentValue)).toFixed(2));
+  return { currentValue: remainingValue, investedValue: remainingCost };
+}
+
+export function calcPositionSale(
+  quantity: number,
+  soldQuantity: number,
+  unitPrice: number,
+): { remainingQuantity: number; proceeds: number } {
+  if (
+    !Number.isFinite(quantity) ||
+    !Number.isFinite(soldQuantity) ||
+    soldQuantity <= 0 ||
+    soldQuantity > quantity ||
+    !Number.isFinite(unitPrice) ||
+    unitPrice <= 0
+  ) {
+    throw new Error("Informe uma quantidade e um preço de venda válidos.");
+  }
+  return {
+    remainingQuantity: Number((quantity - soldQuantity).toFixed(8)),
+    proceeds: Number((soldQuantity * unitPrice).toFixed(2)),
+  };
+}
+
+export function calcPositionCurrentValue(
+  quantity: number,
+  currentPrice: number | null | undefined,
+): number | undefined {
+  if (!Number.isFinite(quantity) || quantity < 0) {
+    throw new Error("A quantidade da posição não é válida.");
+  }
+  if (
+    typeof currentPrice !== "number" ||
+    !Number.isFinite(currentPrice) ||
+    currentPrice < 0
+  ) {
+    return undefined;
+  }
+  return quantity * currentPrice;
 }
 
 export const CATEGORY_COLOR_PALETTE: string[] = [
@@ -130,97 +340,41 @@ export function rfIndexerLabel(n: number | undefined): string {
   }
 }
 
-export function calcRfContribution(
-  principal: number,
-  currentValue: number | undefined,
-): RfContributionCalc {
-  const cv = currentValue ?? principal;
-  const profitLoss = cv - principal;
-  const profitLossPct = principal === 0 ? 0 : (profitLoss / principal) * 100;
-  return { principal, currentValue: cv, profitLoss, profitLossPct };
-}
-
-export function calcRfAssetSummary(
-  contributions: Array<{ principal: number; currentValue?: number }>,
-): RfAssetSummary {
-  let totalPrincipal = 0;
-  let totalCurrentValue = 0;
-  for (const c of contributions) {
-    totalPrincipal += c.principal;
-    totalCurrentValue += c.currentValue ?? c.principal;
-  }
-  const totalProfitLoss = totalCurrentValue - totalPrincipal;
-  const totalProfitLossPct =
-    totalPrincipal === 0 ? 0 : (totalProfitLoss / totalPrincipal) * 100;
-  return { totalPrincipal, totalCurrentValue, totalProfitLoss, totalProfitLossPct };
-}
-
-export interface CalcRfValueParams {
-  principal: number;
-  contributionDate?: string;
-  indexer?: number;
-  rate?: number;
-  cdiDailyRate?: number;
-  selicDailyRate?: number;
-  ipcaMonthlyRate?: number;
-  targetDate?: Date;
-}
-
-export function calcUpdatedRfValue(params: CalcRfValueParams): number {
-  const {
-    principal,
-    contributionDate,
-    indexer = RfIndexer.CDI,
-    rate = 100,
-    cdiDailyRate = 0.05166,
-    selicDailyRate = 0.05166,
-    ipcaMonthlyRate = 0.35,
-    targetDate = new Date(),
-  } = params;
-
-  if (principal <= 0) return 0;
-  if (!contributionDate) return principal;
-
-  const startDate = new Date(contributionDate);
-  if (isNaN(startDate.getTime())) return principal;
-
-  const diffMs = targetDate.getTime() - startDate.getTime();
-  const daysElapsed = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
-  if (daysElapsed === 0) return principal;
-
-  const rateFactor = (rate || 100) / 100;
-  let multiplier = 1;
-
-  if (indexer === RfIndexer.CDI) {
-    const dailyRate = (cdiDailyRate / 100) * rateFactor;
-    multiplier = Math.pow(1 + dailyRate, daysElapsed);
-  } else if (indexer === RfIndexer.SELIC) {
-    const dailyRate = selicDailyRate / 100;
-    multiplier = Math.pow(1 + dailyRate, daysElapsed);
-  } else if (indexer === RfIndexer.IPCA) {
-    const monthlyIpca = ipcaMonthlyRate / 100;
-    const fixedAnnualRate = (rate || 0) / 100;
-    const dailyFixedRate = Math.pow(1 + fixedAnnualRate, 1 / 252) - 1;
-    const ipcaFactor = Math.pow(1 + monthlyIpca, daysElapsed / 30);
-    const fixedFactor = Math.pow(1 + dailyFixedRate, daysElapsed);
-    multiplier = ipcaFactor * fixedFactor;
-  } else if (indexer === RfIndexer.TaxaFixa) {
-    const fixedAnnualRate = (rate || 0) / 100;
-    const dailyFixedRate = Math.pow(1 + fixedAnnualRate, 1 / 252) - 1;
-    multiplier = Math.pow(1 + dailyFixedRate, daysElapsed);
-  } else {
-    const dailyRate = (cdiDailyRate / 100) * rateFactor;
-    multiplier = Math.pow(1 + dailyRate, daysElapsed);
-  }
-
-  return Number((principal * multiplier).toFixed(2));
-}
-
 export function isStalePrice(lastUpdated: string | undefined): boolean {
   if (!lastUpdated) return true;
   const diffMs = Date.now() - new Date(lastUpdated).getTime();
   const diffDays = diffMs / (1000 * 60 * 60 * 24);
   return diffDays > 2;
+}
+
+export function getSaoPauloDateKey(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const year = values.year;
+  const month = values.month;
+  const day = values.day;
+  if (!year || !month || !day) {
+    throw new Error("Não foi possível determinar a data de São Paulo.");
+  }
+  return `${year}-${month}-${day}`;
+}
+
+export function isWeeklyRefreshReminderActive(now: Date): boolean {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const minuteOfDay = Number(values.hour) * 60 + Number(values.minute);
+  return values.weekday === "Friday" && minuteOfDay >= 23 * 60 + 30 && minuteOfDay < 23 * 60 + 40;
 }
 
 export function calcCategoryAllocations(
@@ -255,33 +409,109 @@ export function suggestRedistribution(
   allocations: CategoryAllocation[],
   availableAmount: number,
   totalCurrentValue: number,
-): RedistributionSuggestion[] {
-  if (availableAmount <= 0) return [];
+): RedistributionResult {
+  const pending = (pendingReason: string): RedistributionResult => ({
+    status: "pending",
+    pendingReason,
+    suggestions: [],
+    amountToApply: 0,
+    amountToWithdraw: 0,
+    projectedTotal: 0,
+  });
 
-  const newTotal = totalCurrentValue + availableAmount;
+  if (!Number.isFinite(availableAmount) || availableAmount < 0) {
+    return pending("Informe um aporte novo válido, igual ou maior que zero.");
+  }
+  if (!Number.isFinite(totalCurrentValue) || totalCurrentValue < 0) {
+    return pending("O saldo atual da carteira não é válido.");
+  }
+  if (allocations.length === 0) {
+    return totalCurrentValue === 0 && availableAmount === 0
+      ? { ...pending("Não há saldo para redistribuir."), status: "empty" }
+      : pending("Cadastre categorias e metas para simular a redistribuição.");
+  }
 
-  const withDeficit = allocations.map((a) => ({
-    ...a,
-    deficit: Math.max(0, (a.targetPct / 100) * newTotal - a.currentValue),
-  }));
+  const totalCurrentCents = Math.round(totalCurrentValue * 100);
+  const allocatedCents = allocations.reduce((sum, allocation) => {
+    if (!Number.isFinite(allocation.currentValue) || allocation.currentValue < 0) return NaN;
+    return sum + Math.round(allocation.currentValue * 100);
+  }, 0);
+  if (!Number.isFinite(allocatedCents) || allocatedCents !== totalCurrentCents) {
+    return pending("Há saldo sem categoria; distribua ou categorize todos os ativos antes de simular.");
+  }
 
-  const totalDeficit = withDeficit.reduce((s, a) => s + a.deficit, 0);
-  if (totalDeficit === 0) return [];
+  const ids = new Set<string>();
+  let targetBasisPoints = 0;
+  for (const allocation of allocations) {
+    const pct = allocation.targetPct;
+    if (
+      !allocation.categoryId ||
+      ids.has(allocation.categoryId) ||
+      !Number.isFinite(pct) ||
+      pct < 0 ||
+      Math.abs(pct * 100 - Math.round(pct * 100)) > 1e-6
+    ) {
+      return pending("Revise as metas e categorias antes de simular.");
+    }
+    ids.add(allocation.categoryId);
+    targetBasisPoints += Math.round(pct * 100);
+  }
+  if (targetBasisPoints !== 10_000) {
+    return pending("As metas das categorias devem somar exatamente 100%.");
+  }
 
-  return withDeficit
-    .filter((a) => a.deficit > 0)
-    .map((a) => {
-      const suggestedAmount = availableAmount * (a.deficit / totalDeficit);
-      const projectedPct = ((a.currentValue + suggestedAmount) / newTotal) * 100;
-      return {
-        categoryId: a.categoryId,
-        name: a.name,
-        color: a.color,
-        suggestedAmount,
-        currentPct: a.currentPct,
-        projectedPct,
-      };
+  const contributionCents = Math.round(availableAmount * 100);
+  const projectedTotalCents = totalCurrentCents + contributionCents;
+  if (projectedTotalCents === 0) {
+    return { ...pending("Não há saldo para redistribuir."), status: "empty" };
+  }
+
+  const roundedTargets = allocations.map((allocation) => {
+    const exactCents = projectedTotalCents * allocation.targetPct / 100;
+    const baseCents = Math.floor(exactCents);
+    return {
+      allocation,
+      targetCents: baseCents,
+      remainder: exactCents - baseCents,
+    };
+  });
+  let remainingCents = projectedTotalCents -
+    roundedTargets.reduce((sum, target) => sum + target.targetCents, 0);
+  const remainderOrder = [...roundedTargets].sort((a, b) =>
+    b.remainder - a.remainder ||
+    a.allocation.categoryId.localeCompare(b.allocation.categoryId),
+  );
+  for (let index = 0; index < remainingCents; index++) {
+    remainderOrder[index].targetCents += 1;
+  }
+
+  let amountToApplyCents = 0;
+  let amountToWithdrawCents = 0;
+  const suggestions: RedistributionSuggestion[] = [];
+  for (const { allocation, targetCents } of roundedTargets) {
+    const currentCents = Math.round(allocation.currentValue * 100);
+    const deltaCents = targetCents - currentCents;
+    if (deltaCents === 0) continue;
+    if (deltaCents > 0) amountToApplyCents += deltaCents;
+    else amountToWithdrawCents -= deltaCents;
+    suggestions.push({
+      categoryId: allocation.categoryId,
+      name: allocation.name,
+      color: allocation.color,
+      action: deltaCents > 0 ? "apply" : "withdraw",
+      suggestedAmount: Math.abs(deltaCents) / 100,
+      currentPct: allocation.currentPct,
+      projectedPct: (targetCents / projectedTotalCents) * 100,
     });
+  }
+
+  return {
+    status: "ready",
+    suggestions,
+    amountToApply: amountToApplyCents / 100,
+    amountToWithdraw: amountToWithdrawCents / 100,
+    projectedTotal: projectedTotalCents / 100,
+  };
 }
 
 export function nextCategoryColor(usedColors: string[]): string {

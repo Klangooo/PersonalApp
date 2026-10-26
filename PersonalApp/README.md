@@ -76,6 +76,29 @@ export default defineConfig([
 
 ## Deploy (Power Apps)
 
+### Carteira: Melhores FIIs
+
+- A aba **Melhores FIIs** permite salvar exatamente 7 tickers diferentes por mês e corrigir os meses da janela atual (mês corrente + três anteriores). Um ticker não precisa estar cadastrado na carteira.
+- Ao editar, deixe os sete campos vazios para remover a seleção daquele mês; se a lista for mantida, preencha todos os sete campos. Submissões parcialmente preenchidas são rejeitadas.
+- Os tickers são normalizados com o sufixo `.SA` (por exemplo, `VCJR11.SA`); entradas históricas sem `.SA` são aceitas e canonicalizadas ao carregar/salvar. A comparação de destaque trata os tickers da carteira com e sem o sufixo como equivalentes.
+- Presenças seguidas somam `1 → 2 → 3 → 4`; a primeira ausência zera os pontos, as seguintes reduzem para `-1 → -2`. Ao reaparecer, o FII recomeça em 1. Mês sem lista salva não altera a sequência.
+- O ranking contém até 15 FIIs, inclusive com pontos não positivos se houver posições disponíveis. Desempates usam última aparição e ticker. A situação (novo, repetido ou ausente da última lista salva), as aparições e os pontos são mostrados no próprio ranking; candidatos fora do top 15 não aparecem na aba.
+- O cadastro/edição dos 7 tickers é acessado pelo botão da aba e abre um modal com seletor limitado aos quatro meses da janela.
+- Enquanto faltar a seleção do mês atual, um sino vermelho aparece na aba. O ranking usa a última lista salva dentro da janela. Na carteira normal, FIIs com posição positiva fora do ranking recebem indicação amarela; nenhum destaque é aplicado sem listas ou durante falha de leitura.
+- Persistência reutiliza a fonte `fcappsettings` já conectada, sem novo schema ou Flow: uma linha `best_fiis_YYYY-MM` com array JSON dos tickers e ID mensal determinístico. Não excluir/inativar essas linhas como se fossem configurações descartáveis. Meses antigos ficam salvos, fora da tela e do cálculo.
+- Para publicar, manter a fonte Dataverse de configurações e as permissões de leitura/criação/atualização existentes. Não é necessária migração nem preenchimento automático: outubro/2026 pode ser o primeiro mês.
+- Contrato, decisões e evidências: [especificação](../.specs/features/portfolio-best-fiis/spec.md), [contexto](../.specs/features/portfolio-best-fiis/context.md) e [tasks](../.specs/features/portfolio-best-fiis/tasks.md).
+
+### Carteira: saldo consolidado RF
+
+- A sugestão de redistribuição abre com aporte novo `0`, permitindo simular retiradas e reaplicações do saldo atual sem dinheiro adicional. A simulação não registra operações; aporte negativo ou campo vazio bloqueiam o cálculo.
+- O Flow RF atualiza saldo/data-base no ativo; aportes registram entradas e não são reprocessados pelo agendamento. Resgates preservam taxas e reduzem o saldo e o custo remanescente.
+- O Flow de cotações preserva quantidade e preço médio. Ambos mantêm o agendamento semanal de sexta-feira às 23:30 no fuso de São Paulo.
+- A limpeza de registros foi cancelada. A remoção de schema foi restrita aos seis campos obsoletos e à fila antiga, que estava vazia. Não executar scripts de limpeza no deploy.
+- Publicar este app antes de cadastrar novos ativos RF: a versão antiga depende de campos de aportes removidos. O deploy do app e o aceite funcional ficam com o usuário.
+- Depois de regenerar `fcassets` ou `fcrfcontributions` com o CLI atual, conferir `update`/`delete` dos services: o gerador inclui `partitionId`, mas o SDK instalado não aceita esse argumento. Manter as assinaturas de três argumentos em `updateRecordAsync` e dois em `deleteRecordAsync`, como nos demais services; não alterar dependências apenas para essa incompatibilidade do gerador.
+- Contrato financeiro e detalhes do cálculo composto nativo: [design da melhoria](../.specs/features/portfolio-withdrawals/design.md).
+
 1. Build:
 
 ```powershell

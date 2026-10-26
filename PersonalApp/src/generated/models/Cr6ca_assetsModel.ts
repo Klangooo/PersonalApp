@@ -19,9 +19,9 @@ export const Cr6ca_assetscr6ca_rf_subtype = {
 } as const;
 export type Cr6ca_assetscr6ca_rf_subtype = keyof typeof Cr6ca_assetscr6ca_rf_subtype;
 export const Cr6ca_assetscr6ca_type = {
-  100000000: 'A__o',
+  100000000: 'Ação',
   100000001: 'FII',
-  100000002: 'RendaFixa'
+  100000002: 'Renda Fixa'
 } as const;
 export type Cr6ca_assetscr6ca_type = keyof typeof Cr6ca_assetscr6ca_type;
 export const Cr6ca_assetsstatecode = {
@@ -40,16 +40,17 @@ export interface Cr6ca_assetsBase {
   cr6ca_assetid: string;
   cr6ca_name?: string;
   cr6ca_price_fetch_error?: boolean;
+  cr6ca_rf_balance?: number;
+  cr6ca_rf_balance_date?: string;
   cr6ca_rf_indexer?: Cr6ca_assetscr6ca_rf_indexer;
   cr6ca_rf_rate?: number;
+  cr6ca_rf_rate_reference?: string;
+  cr6ca_rf_remaining_cost?: number;
   cr6ca_rf_subtype?: Cr6ca_assetscr6ca_rf_subtype;
-  cr6ca_target_allocation?: number;
   cr6ca_ticker?: string;
   cr6ca_type?: Cr6ca_assetscr6ca_type;
   importsequencenumber?: number;
   overriddencreatedon?: string;
-  ownerid: string;
-  owneridtype: string;
   statecode: Cr6ca_assetsstatecode;
   statuscode?: Cr6ca_assetsstatuscode;
   timezoneruleversionnumber?: number;
@@ -57,24 +58,13 @@ export interface Cr6ca_assetsBase {
 }
 
 export interface Cr6ca_assets extends Cr6ca_assetsBase {
-  cr6ca_alloc_categoryidname?: string;
   cr6ca_price_fetch_errorname?: string;
   cr6ca_rf_indexername?: string;
   cr6ca_rf_subtypename?: string;
   cr6ca_typename?: string;
-  createdbyname?: string;
-  createdbyyominame: string;
   createdon?: string;
-  createdonbehalfbyname?: string;
-  createdonbehalfbyyominame: string;
-  modifiedbyname?: string;
-  modifiedbyyominame: string;
   modifiedon?: string;
-  modifiedonbehalfbyname?: string;
-  modifiedonbehalfbyyominame: string;
-  owneridname: string;
-  owneridyominame: string;
-  owningbusinessunitname: string;
+  ownerid: string;
   statecodename?: string;
   statuscodename?: string;
   versionnumber?: number;

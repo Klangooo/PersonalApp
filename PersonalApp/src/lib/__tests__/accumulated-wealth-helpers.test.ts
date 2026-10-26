@@ -4,7 +4,6 @@ import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
-import type { Cr6ca_rf_contributions } from "@/generated/models/Cr6ca_rf_contributionsModel";
 import type { Cr6ca_wealthadjustments } from "@/generated/models/Cr6ca_wealthadjustmentsModel";
 import {
   buildTransactionalCutoffFilter,
@@ -13,6 +12,7 @@ import {
   computeAccumulatedWealth,
   computeGoalsCurrentValue,
   computeInvestmentsCurrentValue,
+  hasUnpricedInvestments,
   computeManualAdjustmentsSummary,
   computeMonthlyWealthEvolution,
   WealthAdjustmentDirection,
@@ -47,7 +47,12 @@ describe("investment, goal and manual adjustment summaries", () => {
   it("computes investment current value for variable and fixed-income assets", () => {
     const assets = [
       { cr6ca_assetid: "a1", cr6ca_type: 100000000 as never },
-      { cr6ca_assetid: "a2", cr6ca_type: 100000002 as never },
+      {
+        cr6ca_assetid: "a2",
+        cr6ca_type: 100000002 as never,
+        cr6ca_rf_balance: 550,
+        cr6ca_rf_remaining_cost: 500,
+      },
     ] as unknown as Cr6ca_assets[];
     const positions = [
       {
@@ -56,15 +61,43 @@ describe("investment, goal and manual adjustment summaries", () => {
         cr6ca_current_price: 12,
       },
     ] as Cr6ca_positions[];
-    const rfContributions = [
-      {
-        _cr6ca_asset_value: "a2",
-        cr6ca_principal: 500,
-        cr6ca_current_value: 550,
-      },
-    ] as Cr6ca_rf_contributions[];
+    expect(computeInvestmentsCurrentValue(assets, positions)).toBe(670);
+  });
 
-    expect(computeInvestmentsCurrentValue(assets, positions, rfContributions)).toBe(670);
+  it("does not use purchase average as a market value fallback", () => {
+    const assets = [
+      { cr6ca_assetid: "a1", cr6ca_type: 100000000 as never },
+    ] as unknown as Cr6ca_assets[];
+    const positions = [
+      {
+        _cr6ca_asset_value: "a1",
+        cr6ca_quantity: 11.77,
+        cr6ca_average_price: 100,
+        cr6ca_current_price: undefined,
+      },
+    ] as Cr6ca_positions[];
+
+    expect(computeInvestmentsCurrentValue(assets, positions)).toBe(0);
+    expect(hasUnpricedInvestments(assets, positions)).toBe(true);
+  });
+
+  it("market value is unchanged when only purchase average changes", () => {
+    const assets = [
+      { cr6ca_assetid: "a1", cr6ca_type: 100000000 as never },
+    ] as unknown as Cr6ca_assets[];
+    const positions = [
+      {
+        _cr6ca_asset_value: "a1",
+        cr6ca_quantity: 11.77,
+        cr6ca_average_price: 100,
+        cr6ca_current_price: 422.1,
+      },
+    ] as Cr6ca_positions[];
+
+    expect(computeInvestmentsCurrentValue(assets, positions)).toBeCloseTo(4968.117);
+    positions[0].cr6ca_average_price = 400;
+    expect(computeInvestmentsCurrentValue(assets, positions)).toBeCloseTo(4968.117);
+    expect(hasUnpricedInvestments(assets, positions)).toBe(false);
   });
 
   it("sums goals current amount", () => {
@@ -123,7 +156,6 @@ describe("computeAccumulatedWealth", () => {
       positions: [
         { _cr6ca_asset_value: "a1", cr6ca_quantity: 20, cr6ca_current_price: 10 },
       ] as Cr6ca_positions[],
-      rfContributions: [] as Cr6ca_rf_contributions[],
       goals: [
         { cr6ca_current_amount: 450 },
       ] as Cr6ca_goals[],
@@ -164,7 +196,6 @@ describe("computeAccumulatedWealth", () => {
       expenses: [],
       assets: [],
       positions: [],
-      rfContributions: [],
       manualAdjustments: [],
       goals: [],
     });
@@ -187,7 +218,6 @@ describe("computeAccumulatedWealth", () => {
       expenses: [{ cr6ca_amount: 450, cr6ca_expense_date: "2026-09-10T00:00:00Z" }] as Cr6ca_expenses[],
       assets: [],
       positions: [],
-      rfContributions: [],
       manualAdjustments: [],
       goals: [],
     });
@@ -215,7 +245,6 @@ describe("computeMonthlyWealthEvolution", () => {
       positions: [
         { _cr6ca_asset_value: "a1", cr6ca_quantity: 10, cr6ca_current_price: 100 },
       ] as Cr6ca_positions[], // 1000
-      rfContributions: [],
       goals: [{ cr6ca_current_amount: 500 }] as Cr6ca_goals[], // 500
       manualAdjustments: [
         {

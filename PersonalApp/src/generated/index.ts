@@ -20,6 +20,7 @@ export * as Cr6ca_receivableinstallmentsModel from './models/Cr6ca_receivableins
 export * as Cr6ca_receivablesModel from './models/Cr6ca_receivablesModel';
 export * as Cr6ca_rf_contributionsModel from './models/Cr6ca_rf_contributionsModel';
 export * as Cr6ca_wealthadjustmentsModel from './models/Cr6ca_wealthadjustmentsModel';
+export * as FinControl_Atualizarcota__esviabot_oModel from './models/FinControl_Atualizarcota__esviabot_oModel';
 
 // Services
 export * from './services/Cr6ca_alloc_categoriesService';
@@ -37,3 +38,4 @@ export * from './services/Cr6ca_receivableinstallmentsService';
 export * from './services/Cr6ca_receivablesService';
 export * from './services/Cr6ca_rf_contributionsService';
 export * from './services/Cr6ca_wealthadjustmentsService';
+export * from './services/FinControl_Atualizarcota__esviabot_oService';

@@ -21,7 +21,13 @@ import type { Cr6ca_assets } from "@/generated/models/Cr6ca_assetsModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
 import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
-import { AssetType, RfIndexer, RfSubType } from "@/lib/portfolio-helpers";
+import {
+  AssetType,
+  getSaoPauloDateKey,
+  RfIndexer,
+  RfSubType,
+} from "@/lib/portfolio-helpers";
+import { updateRfAssetToDate } from "@/lib/quotes-service";
 
 interface Props {
   open: boolean;
@@ -60,11 +66,19 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const linkedPosition = asset
+    ? positions.find((p) => p._cr6ca_asset_value === asset.cr6ca_assetid)
+    : undefined;
+  const assetTypeLocked = Boolean(
+    asset &&
+      ((asset.cr6ca_rf_balance ?? 0) !== 0 ||
+        (asset.cr6ca_rf_remaining_cost ?? 0) !== 0 ||
+        (linkedPosition?.cr6ca_quantity ?? 0) !== 0),
+  );
 
   useEffect(() => {
     if (!open) return;
     if (asset) {
-      const position = positions.find((p) => p._cr6ca_asset_value === asset.cr6ca_assetid);
       setForm({
         ticker: asset.cr6ca_ticker ?? "",
         name: asset.cr6ca_name ?? "",
@@ -74,8 +88,8 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
             : String(AssetType.Acao),
         allocCategoryId:
           asset._cr6ca_alloc_categoryid_value ?? "",
-        quantity: position?.cr6ca_quantity != null ? String(position.cr6ca_quantity) : "",
-        averagePrice: position?.cr6ca_average_price != null ? String(position.cr6ca_average_price) : "",
+        quantity: linkedPosition?.cr6ca_quantity != null ? String(linkedPosition.cr6ca_quantity) : "",
+        averagePrice: linkedPosition?.cr6ca_average_price != null ? String(linkedPosition.cr6ca_average_price) : "",
         rfSubtype: asset.cr6ca_rf_subtype != null ? String(asset.cr6ca_rf_subtype) : "",
         rfIndexer: asset.cr6ca_rf_indexer != null ? String(asset.cr6ca_rf_indexer) : "",
         rfRate: asset.cr6ca_rf_rate != null ? String(asset.cr6ca_rf_rate) : "",
@@ -84,7 +98,7 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
       setForm(DEFAULT_FORM);
     }
     setError(null);
-  }, [open, asset, positions]);
+  }, [open, asset, linkedPosition]);
 
   function set(key: keyof FormState, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -125,6 +139,44 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
       payload.cr6ca_rf_subtype = parseInt(form.rfSubtype, 10);
       payload.cr6ca_rf_indexer = isCaixinha ? RfIndexer.CDI : parseInt(form.rfIndexer, 10);
       payload.cr6ca_rf_rate = isSelic ? null : parseFloat(form.rfRate);
+      if (!asset) {
+        payload.cr6ca_rf_balance = 0;
+        payload.cr6ca_rf_remaining_cost = 0;
+        payload.cr6ca_rf_balance_date = getSaoPauloDateKey();
+      }
+    }
+
+    const newRfSubtype = parseInt(form.rfSubtype, 10);
+    const newRfIndexer = isCaixinha
+      ? RfIndexer.CDI
+      : parseInt(form.rfIndexer, 10);
+    const newRfRate = isSelic ? null : parseFloat(form.rfRate);
+    const rfTermsChanged =
+      asset !== null &&
+      Number(asset.cr6ca_type) === AssetType.RendaFixa &&
+      isRf &&
+      (Number(asset.cr6ca_rf_subtype) !== newRfSubtype ||
+        Number(asset.cr6ca_rf_indexer) !== newRfIndexer ||
+        (asset.cr6ca_rf_rate ?? null) !== newRfRate);
+
+    if (assetTypeLocked && asset && Number(form.type) !== Number(asset.cr6ca_type)) {
+      setError("Não é possível alterar o tipo de um ativo com saldo ou posição vinculada.");
+      setSaving(false);
+      return;
+    }
+
+    if (rfTermsChanged && asset) {
+      try {
+        await updateRfAssetToDate(asset, getSaoPauloDateKey());
+      } catch (refreshError) {
+        setError(
+          refreshError instanceof Error
+            ? refreshError.message
+            : "Erro ao atualizar o saldo de renda fixa antes de alterar os termos.",
+        );
+        setSaving(false);
+        return;
+      }
     }
 
     const res = asset
@@ -207,7 +259,11 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
 
           <div className="space-y-1">
             <Label>Tipo *</Label>
-            <Select value={form.type} onValueChange={(v) => set("type", v)}>
+            <Select
+              value={form.type}
+              onValueChange={(v) => set("type", v)}
+              disabled={assetTypeLocked}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Selecione o tipo" />
               </SelectTrigger>

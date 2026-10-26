@@ -3,11 +3,14 @@ import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
-import type { Cr6ca_rf_contributions } from "@/generated/models/Cr6ca_rf_contributionsModel";
 import type { Cr6ca_wealthadjustments } from "@/generated/models/Cr6ca_wealthadjustmentsModel";
 import { buildMonthFilter, expenseMonthKey, getExpenseMonthBounds } from "@/lib/expense-helpers";
 import { buildIncomeMonthFilter } from "@/lib/income-helpers";
-import { AssetType, calcRfAssetSummary } from "@/lib/portfolio-helpers";
+import {
+  AssetType,
+  calcPositionCurrentValue,
+  calcRfBalanceSummary,
+} from "@/lib/portfolio-helpers";
 import { monthKey } from "@/lib/utils";
 
 export const WEALTH_TRANSACTION_CUTOFF = "2026-07-26" as const;
@@ -53,7 +56,6 @@ interface ComputeAccumulatedWealthInput {
   expenses: readonly Cr6ca_expenses[];
   assets: readonly Cr6ca_assets[];
   positions: readonly Cr6ca_positions[];
-  rfContributions: readonly Cr6ca_rf_contributions[];
   manualAdjustments: readonly Cr6ca_wealthadjustments[];
   goals?: readonly Cr6ca_goals[];
   referenceDate?: Date;
@@ -64,7 +66,6 @@ export interface ComputeMonthlyWealthEvolutionInput {
   expenses: readonly Cr6ca_expenses[];
   assets: readonly Cr6ca_assets[];
   positions: readonly Cr6ca_positions[];
-  rfContributions: readonly Cr6ca_rf_contributions[];
   manualAdjustments: readonly Cr6ca_wealthadjustments[];
   goals?: readonly Cr6ca_goals[];
   referenceDate?: Date;
@@ -113,7 +114,6 @@ export function computeGoalsCurrentValue(goals: readonly Cr6ca_goals[]): number 
 export function computeInvestmentsCurrentValue(
   assets: readonly Cr6ca_assets[],
   positions: readonly Cr6ca_positions[],
-  rfContributions: readonly Cr6ca_rf_contributions[]
 ): number {
   let total = 0;
 
@@ -122,24 +122,45 @@ export function computeInvestmentsCurrentValue(
     const assetType = (asset.cr6ca_type as unknown as number) ?? -1;
 
     if (assetType === AssetType.RendaFixa) {
-      const contributions = rfContributions
-        .filter((c) => c._cr6ca_asset_value === assetId)
-        .map((c) => ({
-          principal: c.cr6ca_principal ?? 0,
-          currentValue: c.cr6ca_current_value ?? undefined,
-        }));
-      total += calcRfAssetSummary(contributions).totalCurrentValue;
+      total += calcRfBalanceSummary(
+        asset.cr6ca_rf_balance,
+        asset.cr6ca_rf_remaining_cost
+      ).currentValue;
       continue;
     }
 
     const position = positions.find((p) => p._cr6ca_asset_value === assetId);
     const quantity = position?.cr6ca_quantity ?? 0;
-    const avgPrice = position?.cr6ca_average_price ?? 0;
-    const currentPrice = position?.cr6ca_current_price ?? avgPrice;
-    total += quantity * currentPrice;
+    total += calcPositionCurrentValue(
+      quantity,
+      position?.cr6ca_current_price,
+    ) ?? 0;
   }
 
   return total;
+}
+
+export function hasUnpricedInvestments(
+  assets: readonly Cr6ca_assets[],
+  positions: readonly Cr6ca_positions[],
+): boolean {
+  return assets.some((asset) => {
+    if ((asset.cr6ca_type as unknown as number) === AssetType.RendaFixa) {
+      return false;
+    }
+    const position = positions.find(
+      (item) => item._cr6ca_asset_value === asset.cr6ca_assetid,
+    );
+    const quantity = position?.cr6ca_quantity ?? 0;
+    return (
+      quantity > 0 &&
+      (
+        ((asset.cr6ca_price_fetch_error as unknown as boolean) ?? false) ||
+        calcPositionCurrentValue(quantity, position?.cr6ca_current_price) ===
+          undefined
+      )
+    );
+  });
 }
 
 export function computeManualAdjustmentsSummary(
@@ -171,7 +192,6 @@ export function computeAccumulatedWealth({
   expenses,
   assets,
   positions,
-  rfContributions,
   manualAdjustments,
   goals = [],
   referenceDate = new Date(),
@@ -203,7 +223,7 @@ export function computeAccumulatedWealth({
     )
     .reduce((sum, expense) => sum + (expense.cr6ca_amount ?? 0), 0);
 
-  const investments = computeInvestmentsCurrentValue(assets, positions, rfContributions);
+  const investments = computeInvestmentsCurrentValue(assets, positions);
   const goalsTotal = computeGoalsCurrentValue(goals);
   const { manualInput, manualOutput } = computeManualAdjustmentsSummary(manualAdjustments);
 
@@ -264,7 +284,6 @@ export function computeMonthlyWealthEvolution({
   expenses,
   assets,
   positions,
-  rfContributions,
   manualAdjustments,
   goals = [],
   referenceDate = new Date(),
@@ -274,7 +293,7 @@ export function computeMonthlyWealthEvolution({
   const targetEndMonth = currentRefMonth < startCutoffMonth ? startCutoffMonth : currentRefMonth;
   const monthSequence = generateMonthSequence(startCutoffMonth, targetEndMonth);
 
-  const investments = computeInvestmentsCurrentValue(assets, positions, rfContributions);
+  const investments = computeInvestmentsCurrentValue(assets, positions);
   const goalsTotal = computeGoalsCurrentValue(goals);
 
   let cumulativeNetFlow = 0;

@@ -15,6 +15,7 @@ interface Props {
   onEditCategory: (categoryId: string) => void;
   rawCategories: Cr6ca_alloc_categories[];
   hasTargets: boolean;
+  valuationComplete?: boolean;
 }
 
 const DOUGHNUT_OPTIONS = {
@@ -31,6 +32,7 @@ export function AllocationCard({
   onEditCategory,
   rawCategories,
   hasTargets,
+  valuationComplete = true,
 }: Props) {
   const currentData = {
     labels: allocations.map((a) => a.name),
@@ -67,6 +69,11 @@ export function AllocationCard({
         </Button>
       </CardHeader>
       <CardContent>
+        {!valuationComplete && (
+          <p className="mb-3 text-sm text-amber-700" role="status">
+            A alocação está incompleta enquanto houver ativos sem cotação. A redistribuição ficará indisponível até atualizar os preços.
+          </p>
+        )}
         {allocations.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             Nenhuma categoria configurada.{" "}
@@ -156,7 +163,10 @@ export function AllocationCard({
             </div>
 
             <div className="mt-4 flex justify-end">
-              <Button onClick={onSuggestRedistribution} disabled={!hasTargets}>
+              <Button
+                onClick={onSuggestRedistribution}
+                disabled={!hasTargets || !valuationComplete}
+              >
                 Sugerir Redistribuição
               </Button>
             </div>

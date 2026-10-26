@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { suggestRedistribution } from "@/lib/portfolio-helpers";
-import type { CategoryAllocation, RedistributionSuggestion } from "@/lib/portfolio-helpers";
+import type { CategoryAllocation, RedistributionResult } from "@/lib/portfolio-helpers";
 import { formatBRL } from "@/lib/utils";
 
 interface Props {
@@ -34,27 +34,26 @@ export function RedistributionModal({
   allocations,
   totalCurrentValue,
 }: Props) {
-  const [availableAmount, setAvailableAmount] = useState("");
-  const [suggestions, setSuggestions] = useState<RedistributionSuggestion[]>([]);
-  const [calculated, setCalculated] = useState(false);
+  const [availableAmount, setAvailableAmount] = useState("0");
+  const [result, setResult] = useState<RedistributionResult | null>(null);
 
   function handleCalculate() {
-    const amount = parseFloat(availableAmount);
-    const result = suggestRedistribution(allocations, amount, totalCurrentValue);
-    setSuggestions(result);
-    setCalculated(true);
+    const amount = Number(availableAmount);
+    setResult(suggestRedistribution(allocations, amount, totalCurrentValue));
   }
 
   function handleOpenChange(value: boolean) {
     if (!value) {
-      setAvailableAmount("");
-      setSuggestions([]);
-      setCalculated(false);
+      setAvailableAmount("0");
+      setResult(null);
     }
     onOpenChange(value);
   }
 
-  const canCalculate = !!availableAmount && parseFloat(availableAmount) > 0;
+  const canCalculate = availableAmount.trim() !== "" &&
+    Number.isFinite(Number(availableAmount)) &&
+    Number(availableAmount) >= 0;
+  const invalidAmount = availableAmount.trim() !== "" && !canCalculate;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -66,7 +65,7 @@ export function RedistributionModal({
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="available-amount">
-              Valor disponível para investir (R$)
+              Aporte novo (R$)
             </Label>
             <Input
               id="available-amount"
@@ -74,31 +73,59 @@ export function RedistributionModal({
               min={0}
               step={0.01}
               placeholder="0,00"
+              aria-describedby="available-amount-help"
+              aria-invalid={invalidAmount}
               value={availableAmount}
               onChange={(e) => {
                 setAvailableAmount(e.target.value);
-                setCalculated(false);
-                setSuggestions([]);
+                setResult(null);
               }}
             />
+            <p id="available-amount-help" className="text-xs text-muted-foreground">
+              Use 0 para redistribuir o saldo atual sem aporte novo.
+            </p>
+            {invalidAmount && (
+              <p role="alert" className="text-sm text-destructive">
+                Informe um aporte novo válido, igual ou maior que zero.
+              </p>
+            )}
           </div>
+
+          <p className="text-sm text-muted-foreground">
+            Os resgates simulados são considerados reaplicados. Esta simulação não registra operações.
+          </p>
 
           <Button onClick={handleCalculate} disabled={!canCalculate}>
             Calcular
           </Button>
 
-          {calculated && suggestions.length > 0 && (
+          {result?.status === "pending" && (
+            <p className="text-sm text-destructive">{result.pendingReason}</p>
+          )}
+
+          {result?.status === "empty" && (
+            <p className="text-sm text-muted-foreground">{result.pendingReason}</p>
+          )}
+
+          {result?.status === "ready" && result.suggestions.length > 0 && (
+            <>
+              <div className="rounded-md bg-muted p-3 text-sm">
+                <p>Aplicar: <strong>{formatBRL(result.amountToApply)}</strong></p>
+                <p>Resgatar: <strong>{formatBRL(result.amountToWithdraw)}</strong></p>
+                <p>Total projetado: <strong>{formatBRL(result.projectedTotal)}</strong></p>
+              </div>
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Categoria</TableHead>
+                  <TableHead>Ação</TableHead>
                   <TableHead className="text-right">Valor Sugerido</TableHead>
                   <TableHead className="text-right">% Atual</TableHead>
                   <TableHead className="text-right">% Projetada</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {suggestions.map((s) => (
+                {result.suggestions.map((s) => (
                   <TableRow key={s.categoryId}>
                     <TableCell>
                       <div className="flex items-center gap-1.5">
@@ -109,6 +136,7 @@ export function RedistributionModal({
                         {s.name}
                       </div>
                     </TableCell>
+                    <TableCell>{s.action === "apply" ? "Aplicar" : "Resgatar"}</TableCell>
                     <TableCell className="text-right">
                       {formatBRL(s.suggestedAmount)}
                     </TableCell>
@@ -122,11 +150,12 @@ export function RedistributionModal({
                 ))}
               </TableBody>
             </Table>
+            </>
           )}
 
-          {calculated && suggestions.length === 0 && (
+          {result?.status === "ready" && result.suggestions.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              Sua carteira está alinhada com a meta — nenhum aporte necessário.
+              Sua carteira já está alinhada com as metas — nenhuma movimentação necessária.
             </p>
           )}
         </div>

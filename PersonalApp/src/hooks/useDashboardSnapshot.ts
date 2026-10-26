@@ -5,7 +5,6 @@ import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
-import type { Cr6ca_rf_contributions } from "@/generated/models/Cr6ca_rf_contributionsModel";
 import type { Cr6ca_wealthadjustments } from "@/generated/models/Cr6ca_wealthadjustmentsModel";
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
 import { Cr6ca_budgetcategoriesService } from "@/generated/services/Cr6ca_budgetcategoriesService";
@@ -15,17 +14,25 @@ import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesServic
 import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import { Cr6ca_incomesService } from "@/generated/services/Cr6ca_incomesService";
 import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
-import { Cr6ca_rf_contributionsService } from "@/generated/services/Cr6ca_rf_contributionsService";
 import { Cr6ca_wealthadjustmentsService } from "@/generated/services/Cr6ca_wealthadjustmentsService";
 import {
   buildTransactionalCutoffFilter,
   buildWealthAdjustmentsFilter,
 } from "@/lib/accumulated-wealth-helpers";
+import { AssetType } from "@/lib/portfolio-helpers";
 import { CANONICAL_BUDGET_NAME, resolveCanonicalBudget } from "@/lib/budget";
 
 const INCOME_SELECT = ["cr6ca_incomeid", "cr6ca_amount", "cr6ca_income_date", "cr6ca_source"];
 const EXPENSE_SELECT = ["cr6ca_expenseid", "cr6ca_amount", "cr6ca_expense_date"];
-const ASSET_SELECT = ["cr6ca_assetid", "cr6ca_type", "cr6ca_name", "cr6ca_ticker"];
+const ASSET_SELECT = [
+  "cr6ca_assetid",
+  "cr6ca_type",
+  "cr6ca_name",
+  "cr6ca_ticker",
+  "cr6ca_rf_balance",
+  "cr6ca_rf_balance_date",
+  "cr6ca_rf_remaining_cost",
+];
 const CATEGORY_SELECT = ["cr6ca_categoryid", "cr6ca_name", "cr6ca_color", "cr6ca_icon"];
 const POSITION_SELECT = [
   "cr6ca_positionid",
@@ -34,7 +41,6 @@ const POSITION_SELECT = [
   "cr6ca_current_price",
   "_cr6ca_asset_value",
 ];
-const RF_SELECT = ["cr6ca_rf_contributionid", "cr6ca_principal", "cr6ca_current_value", "_cr6ca_asset_value"];
 const GOAL_SELECT = [
   "cr6ca_goalid",
   "cr6ca_name",
@@ -55,7 +61,6 @@ export interface DashboardSnapshot {
   assets: Cr6ca_assets[];
   categories: Cr6ca_categories[];
   positions: Cr6ca_positions[];
-  rfContributions: Cr6ca_rf_contributions[];
   goals: Cr6ca_goals[];
   manualAdjustments: Cr6ca_wealthadjustments[];
   wealthIncomes: Cr6ca_incomes[];
@@ -67,7 +72,6 @@ export type SnapshotSource =
   | "assets"
   | "categories"
   | "positions"
-  | "rfContributions"
   | "goals"
   | "manualAdjustments"
   | "wealthIncomes"
@@ -82,7 +86,6 @@ const EMPTY_SNAPSHOT: DashboardSnapshot = {
   assets: [],
   categories: [],
   positions: [],
-  rfContributions: [],
   goals: [],
   manualAdjustments: [],
   wealthIncomes: [],
@@ -159,7 +162,6 @@ export function useDashboardSnapshot(): {
         assetsRes,
         categoriesRes,
         positionsRes,
-        rfContributionsRes,
         goalsRes,
         manualAdjustmentsRes,
         wealthIncomesRes,
@@ -178,10 +180,6 @@ export function useDashboardSnapshot(): {
         toSourceResult(Cr6ca_positionsService.getAll({
           filter: "statecode eq 0",
           select: POSITION_SELECT,
-        })),
-        toSourceResult(Cr6ca_rf_contributionsService.getAll({
-          filter: "statecode eq 0",
-          select: RF_SELECT,
         })),
         toSourceResult(Cr6ca_goalsService.getAll({
           filter: "statecode eq 0",
@@ -208,17 +206,27 @@ export function useDashboardSnapshot(): {
       const nextData: DashboardSnapshot = { ...EMPTY_SNAPSHOT };
       const nextErrors: Partial<Record<SnapshotSource, string>> = {};
 
-      if (assetsRes.success) nextData.assets = assetsRes.data;
-      else nextErrors.assets = errorMessage(assetsRes, "Erro ao carregar ativos.");
+      if (assetsRes.success) {
+        const incompleteRfAsset = assetsRes.data.find((asset) =>
+          (asset.cr6ca_type as unknown as number) === AssetType.RendaFixa &&
+          (
+            asset.cr6ca_rf_balance == null ||
+            asset.cr6ca_rf_remaining_cost == null ||
+            !asset.cr6ca_rf_balance_date
+          ),
+        );
+        if (incompleteRfAsset) {
+          nextErrors.assets = `Saldo consolidado RF incompleto no ativo ${incompleteRfAsset.cr6ca_name ?? incompleteRfAsset.cr6ca_assetid}.`;
+        } else {
+          nextData.assets = assetsRes.data;
+        }
+      } else nextErrors.assets = errorMessage(assetsRes, "Erro ao carregar ativos.");
 
       if (categoriesRes.success) nextData.categories = categoriesRes.data;
       else nextErrors.categories = errorMessage(categoriesRes, "Erro ao carregar categorias.");
 
       if (positionsRes.success) nextData.positions = positionsRes.data;
       else nextErrors.positions = errorMessage(positionsRes, "Erro ao carregar posições.");
-
-      if (rfContributionsRes.success) nextData.rfContributions = rfContributionsRes.data;
-      else nextErrors.rfContributions = errorMessage(rfContributionsRes, "Erro ao carregar aportes de renda fixa.");
 
       if (goalsRes.success) nextData.goals = goalsRes.data;
       else nextErrors.goals = errorMessage(goalsRes, "Erro ao carregar metas.");

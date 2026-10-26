@@ -14,27 +14,39 @@ import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import type { Cr6ca_goals } from "@/generated/models/Cr6ca_goalsModel";
 import type { Cr6ca_incomes } from "@/generated/models/Cr6ca_incomesModel";
 import type { Cr6ca_positions } from "@/generated/models/Cr6ca_positionsModel";
-import type { Cr6ca_rf_contributions } from "@/generated/models/Cr6ca_rf_contributionsModel";
 import type { Cr6ca_wealthadjustments } from "@/generated/models/Cr6ca_wealthadjustmentsModel";
 import { Cr6ca_assetsService } from "@/generated/services/Cr6ca_assetsService";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
 import { Cr6ca_goalsService } from "@/generated/services/Cr6ca_goalsService";
 import { Cr6ca_incomesService } from "@/generated/services/Cr6ca_incomesService";
 import { Cr6ca_positionsService } from "@/generated/services/Cr6ca_positionsService";
-import { Cr6ca_rf_contributionsService } from "@/generated/services/Cr6ca_rf_contributionsService";
 import { Cr6ca_wealthadjustmentsService } from "@/generated/services/Cr6ca_wealthadjustmentsService";
 import {
   buildTransactionalCutoffFilter,
   buildWealthAdjustmentsFilter,
   computeAccumulatedWealth,
   computeMonthlyWealthEvolution,
+  hasUnpricedInvestments,
   WealthAdjustmentDirection,
 } from "@/lib/accumulated-wealth-helpers";
-import { AssetType, assetTypeLabel, calcRfAssetSummary } from "@/lib/portfolio-helpers";
+import {
+  AssetType,
+  assetTypeLabel,
+  calcPositionCurrentValue,
+  calcRfBalanceSummary,
+} from "@/lib/portfolio-helpers";
 
 const INCOME_SELECT = ["cr6ca_incomeid", "cr6ca_amount", "cr6ca_income_date", "cr6ca_source"];
 const EXPENSE_SELECT = ["cr6ca_expenseid", "cr6ca_amount", "cr6ca_expense_date"];
-const ASSET_SELECT = ["cr6ca_assetid", "cr6ca_type", "cr6ca_name", "cr6ca_ticker"];
+const ASSET_SELECT = [
+  "cr6ca_assetid",
+  "cr6ca_type",
+  "cr6ca_name",
+  "cr6ca_ticker",
+  "cr6ca_rf_balance",
+  "cr6ca_rf_remaining_cost",
+  "cr6ca_rf_balance_date",
+];
 const POSITION_SELECT = [
   "cr6ca_positionid",
   "cr6ca_quantity",
@@ -42,7 +54,6 @@ const POSITION_SELECT = [
   "cr6ca_current_price",
   "_cr6ca_asset_value",
 ];
-const RF_SELECT = ["cr6ca_rf_contributionid", "cr6ca_principal", "cr6ca_current_value", "_cr6ca_asset_value"];
 const GOAL_SELECT = [
   "cr6ca_goalid",
   "cr6ca_name",
@@ -67,7 +78,6 @@ export default function AccumulatedWealthPage() {
   const [expenses, setExpenses] = useState<Cr6ca_expenses[]>([]);
   const [assets, setAssets] = useState<Cr6ca_assets[]>([]);
   const [positions, setPositions] = useState<Cr6ca_positions[]>([]);
-  const [rfContributions, setRfContributions] = useState<Cr6ca_rf_contributions[]>([]);
   const [goals, setGoals] = useState<Cr6ca_goals[]>([]);
   const [manualAdjustments, setManualAdjustments] = useState<Cr6ca_wealthadjustments[]>([]);
 
@@ -81,7 +91,7 @@ export default function AccumulatedWealthPage() {
   useEffect(() => {
     async function load() {
       setLoading(true);
-      const [incomesRes, expensesRes, assetsRes, positionsRes, rfRes, goalsRes, adjustmentsRes] =
+      const [incomesRes, expensesRes, assetsRes, positionsRes, goalsRes, adjustmentsRes] =
         await Promise.all([
           Cr6ca_incomesService.getAll({
             filter: `statecode eq 0 and ${buildTransactionalCutoffFilter("cr6ca_income_date")}`,
@@ -100,10 +110,6 @@ export default function AccumulatedWealthPage() {
           Cr6ca_positionsService.getAll({
             filter: "statecode eq 0",
             select: POSITION_SELECT,
-          }),
-          Cr6ca_rf_contributionsService.getAll({
-            filter: "statecode eq 0",
-            select: RF_SELECT,
           }),
           Cr6ca_goalsService.getAll({
             filter: "statecode eq 0",
@@ -124,14 +130,27 @@ export default function AccumulatedWealthPage() {
       if (expensesRes.success) setExpenses(expensesRes.data);
       else sourceErrors.push(expensesRes.error?.message ?? "Erro ao carregar despesas.");
 
-      if (assetsRes.success) setAssets(assetsRes.data);
-      else sourceErrors.push(assetsRes.error?.message ?? "Erro ao carregar ativos.");
+      if (assetsRes.success) {
+        const incompleteRfAsset = assetsRes.data.find((asset) =>
+          (asset.cr6ca_type as unknown as number) === AssetType.RendaFixa &&
+          (
+            asset.cr6ca_rf_balance == null ||
+            asset.cr6ca_rf_remaining_cost == null ||
+            !asset.cr6ca_rf_balance_date
+          ),
+        );
+        if (incompleteRfAsset) {
+          setAssets([]);
+          sourceErrors.push(
+            `Saldo consolidado RF incompleto no ativo ${incompleteRfAsset.cr6ca_name ?? incompleteRfAsset.cr6ca_assetid}.`,
+          );
+        } else {
+          setAssets(assetsRes.data);
+        }
+      } else sourceErrors.push(assetsRes.error?.message ?? "Erro ao carregar ativos.");
 
       if (positionsRes.success) setPositions(positionsRes.data);
       else sourceErrors.push(positionsRes.error?.message ?? "Erro ao carregar posições.");
-
-      if (rfRes.success) setRfContributions(rfRes.data);
-      else sourceErrors.push(rfRes.error?.message ?? "Erro ao carregar aportes de renda fixa.");
 
       if (goalsRes.success) setGoals(goalsRes.data);
       else sourceErrors.push(goalsRes.error?.message ?? "Erro ao carregar metas.");
@@ -153,12 +172,14 @@ export default function AccumulatedWealthPage() {
         expenses,
         assets,
         positions,
-        rfContributions,
         manualAdjustments,
         goals,
       }),
-    [incomes, expenses, assets, positions, rfContributions, manualAdjustments, goals]
+    [incomes, expenses, assets, positions, manualAdjustments, goals]
   );
+  const displayErrors = hasUnpricedInvestments(assets, positions)
+    ? [...errorsBySource, "Há posições sem cotação de mercado; os valores patrimoniais estão incompletos."]
+    : errorsBySource;
 
   const evolutionPoints = useMemo(
     () =>
@@ -167,11 +188,10 @@ export default function AccumulatedWealthPage() {
         expenses,
         assets,
         positions,
-        rfContributions,
         manualAdjustments,
         goals,
       }),
-    [incomes, expenses, assets, positions, rfContributions, manualAdjustments, goals]
+    [incomes, expenses, assets, positions, manualAdjustments, goals]
   );
 
   const adjustmentRows: ManualAdjustmentRow[] = manualAdjustments.map((adjustment) => ({
@@ -198,19 +218,15 @@ export default function AccumulatedWealthPage() {
 
     let currentValue = 0;
     if (assetType === AssetType.RendaFixa) {
-      const contributions = rfContributions
-        .filter((row) => row._cr6ca_asset_value === asset.cr6ca_assetid)
-        .map((row) => ({
-          principal: row.cr6ca_principal ?? 0,
-          currentValue: row.cr6ca_current_value ?? undefined,
-        }));
-      currentValue = calcRfAssetSummary(contributions).totalCurrentValue;
+      currentValue = calcRfBalanceSummary(
+        asset.cr6ca_rf_balance,
+        asset.cr6ca_rf_remaining_cost
+      ).currentValue;
     } else {
       const position = positions.find((row) => row._cr6ca_asset_value === asset.cr6ca_assetid);
       const quantity = position?.cr6ca_quantity ?? 0;
-      const averagePrice = position?.cr6ca_average_price ?? 0;
-      const currentPrice = position?.cr6ca_current_price ?? averagePrice;
-      currentValue = quantity * currentPrice;
+      currentValue =
+        calcPositionCurrentValue(quantity, position?.cr6ca_current_price) ?? 0;
     }
 
     const baseName = asset.cr6ca_name || asset.cr6ca_ticker || asset.cr6ca_assetid;
@@ -258,17 +274,17 @@ export default function AccumulatedWealthPage() {
       <WealthSummaryCards
         total={wealth.totalAccumulated}
         breakdown={wealth.breakdown}
-        hasCalculationError={errorsBySource.length > 0}
+        hasCalculationError={displayErrors.length > 0}
       />
 
-      {errorsBySource.length > 0 ? (
+      {displayErrors.length > 0 ? (
         <Card className="border-red-200 bg-red-50">
           <CardContent className="space-y-2 p-4">
             <p className="text-sm font-medium text-red-700">
               Algumas origens falharam no carregamento:
             </p>
             <ul className="list-disc pl-5 text-sm text-red-600">
-              {errorsBySource.map((error) => (
+              {displayErrors.map((error) => (
                 <li key={error}>{error}</li>
               ))}
             </ul>
@@ -302,4 +318,3 @@ export default function AccumulatedWealthPage() {
     </div>
   );
 }
-
