@@ -86,17 +86,17 @@ export function AllocationCard({
           </p>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <div className="grid min-w-0 grid-cols-1 gap-6 md:grid-cols-2">
               {/* Left column: two doughnuts side by side */}
-              <div className="flex gap-4">
-                <div className="flex flex-1 flex-col items-center gap-1">
-                  <div className="h-40 w-full">
+              <div className="flex min-w-0 gap-4">
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                  <div className="relative h-40 w-full min-w-0">
                     <Doughnut data={currentData} options={DOUGHNUT_OPTIONS} />
                   </div>
                   <p className="text-xs text-muted-foreground">Atual</p>
                 </div>
-                <div className="flex flex-1 flex-col items-center gap-1">
-                  <div className="h-40 w-full">
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                  <div className="relative h-40 w-full min-w-0">
                     <Doughnut data={targetData} options={DOUGHNUT_OPTIONS} />
                   </div>
                   <p className="text-xs text-muted-foreground">Meta</p>
@@ -104,7 +104,7 @@ export function AllocationCard({
               </div>
 
               {/* Right column: categories table */}
-              <div className="overflow-x-auto">
+              <div className="min-w-0 overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b text-left text-xs text-muted-foreground">

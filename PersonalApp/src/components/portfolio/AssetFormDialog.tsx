@@ -62,6 +62,12 @@ const DEFAULT_FORM: FormState = {
   rfRate: "",
 };
 
+const ASSET_TYPE_OPTIONS = [
+  { value: String(AssetType.Acao), label: "Ação" },
+  { value: String(AssetType.FII), label: "FII" },
+  { value: String(AssetType.RendaFixa), label: "Renda Fixa" },
+];
+
 export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved, categories }: Props) {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [saving, setSaving] = useState(false);
@@ -258,21 +264,31 @@ export function AssetFormDialog({ open, onOpenChange, asset, positions, onSaved,
           </div>
 
           <div className="space-y-1">
-            <Label>Tipo *</Label>
+            <Label id="ast-type-label" htmlFor="ast-type">Tipo *</Label>
+            <select
+              id="ast-type"
+              aria-labelledby="ast-type-label"
+              className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 lg:hidden"
+              value={form.type}
+              onChange={(event) => set("type", event.target.value)}
+              disabled={assetTypeLocked}
+            >
+              {ASSET_TYPE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
             <Select
               value={form.type}
               onValueChange={(v) => set("type", v)}
               disabled={assetTypeLocked}
             >
-              <SelectTrigger>
+              <SelectTrigger className="hidden lg:flex" aria-labelledby="ast-type-label">
                 <SelectValue placeholder="Selecione o tipo" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={String(AssetType.Acao)}>Ação</SelectItem>
-                <SelectItem value={String(AssetType.FII)}>FII</SelectItem>
-                <SelectItem value={String(AssetType.RendaFixa)}>
-                  Renda Fixa
-                </SelectItem>
+                {ASSET_TYPE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

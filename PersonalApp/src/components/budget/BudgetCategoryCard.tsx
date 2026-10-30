@@ -74,7 +74,7 @@ export function BudgetCategoryCard({
   return (
     <Card
       className={cn(
-        "h-full border-border/60 shadow-sm transition-colors",
+        "h-full min-w-0 border-border/60 shadow-sm transition-colors",
         card.isInactive && "opacity-75",
         className
       )}
@@ -105,7 +105,7 @@ export function BudgetCategoryCard({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8 shrink-0"
+                className="h-11 w-11 shrink-0 lg:h-8 lg:w-8"
                 onClick={onRemove}
                 aria-label={`Remover categoria ${card.name}`}
               >
@@ -131,9 +131,27 @@ export function BudgetCategoryCard({
               onChange={(event) => onAllocationChange?.(event.currentTarget.value)}
               onFocus={onAllocationFocus}
               onBlur={handleBlur}
-              className="h-10"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? `${allocationInputId}-error` : undefined}
+              className="h-11 lg:h-10"
             />
-            {error ? <p className="text-xs text-red-500">{error}</p> : null}
+            {error ? (
+              <p
+                id={`${allocationInputId}-error`}
+                role="alert"
+                className="text-sm text-red-500 lg:text-xs"
+              >
+                {error}
+              </p>
+            ) : isSaving ? (
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-sm text-muted-foreground lg:text-xs"
+              >
+                Salvando...
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-1 sm:text-right">

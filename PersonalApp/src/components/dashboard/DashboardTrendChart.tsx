@@ -226,7 +226,7 @@ export function DashboardTrendChart({
   };
 
   return (
-    <Card>
+    <Card className="min-w-0">
       <CardHeader className="pb-2">
         <CardTitle className="text-base font-medium">Tendência — 12 meses</CardTitle>
       </CardHeader>
@@ -236,8 +236,18 @@ export function DashboardTrendChart({
             Ainda não há histórico fechado suficiente para calcular a previsão de gastos.
           </p>
         ) : null}
-        <div className="h-72 w-full">
-          <Line data={chartData} options={chartOptions} />
+        <p className="text-xs text-muted-foreground lg:hidden">
+          Deslize o gráfico para os lados para visualizar os meses.
+        </p>
+        <div
+          className="max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          role="region"
+          aria-label="Gráfico de tendência de 12 meses"
+          tabIndex={0}
+        >
+          <div className="relative h-80 w-full min-w-[720px] lg:h-72 lg:min-w-0">
+            <Line data={chartData} options={chartOptions} />
+          </div>
         </div>
       </CardContent>
     </Card>

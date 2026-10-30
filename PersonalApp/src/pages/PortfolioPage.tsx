@@ -457,7 +457,7 @@ export default function PortfolioPage() {
             rfDialogOpen ||
             withdrawalDialogOpen
           }
-          className="inline-flex items-center gap-2 self-start sm:self-auto"
+          className="inline-flex min-h-11 items-center gap-2 self-start sm:self-auto lg:min-h-0"
         >
           <RefreshCw className={`h-4 w-4 ${refreshingQuotes ? "animate-spin" : ""}`} />
           {refreshingQuotes ? "Atualizando..." : "Atualizar Cotações"}
@@ -465,9 +465,9 @@ export default function PortfolioPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="carteira">Carteira</TabsTrigger>
-          <TabsTrigger value="melhores-fiis" className="relative">
+        <TabsList className="h-auto lg:h-10">
+          <TabsTrigger value="carteira" className="min-h-11 lg:min-h-0">Carteira</TabsTrigger>
+          <TabsTrigger value="melhores-fiis" className="relative min-h-11 lg:min-h-0">
             Melhores FIIs
             {bestFiis.snapshot?.currentMonthPending && (
               <span className="absolute -right-1 -top-2 rounded-full bg-background p-0.5" title="Seleção de FIIs deste mês pendente">
@@ -479,7 +479,7 @@ export default function PortfolioPage() {
         </TabsList>
         <TabsContent value="carteira" className="space-y-6">
           {bestFiis.error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="break-words text-sm text-destructive">
               Melhores FIIs indisponível: {bestFiis.error} Abra a aba para tentar novamente. O destaque de ranking está suspenso.
             </p>
           )}
@@ -498,10 +498,10 @@ export default function PortfolioPage() {
 
       {refreshStatusMessage && (
         <div className="p-3 text-xs rounded-md bg-muted text-muted-foreground border flex items-center justify-between">
-          <span>{refreshStatusMessage}</span>
+          <span className="min-w-0 break-words">{refreshStatusMessage}</span>
           <button
             type="button"
-            className="text-xs font-semibold underline ml-2"
+            className="min-h-11 min-w-11 shrink-0 text-xs font-semibold underline ml-2 lg:min-h-0 lg:min-w-0"
             onClick={() => setRefreshStatusMessage(null)}
           >
             Fechar
@@ -521,7 +521,7 @@ export default function PortfolioPage() {
       {loading ? (
         <p className="text-muted-foreground">Carregando...</p>
       ) : error ? (
-        <p className="text-sm text-red-500" role="alert">{error}</p>
+        <p className="break-words text-sm text-red-500" role="alert">{error}</p>
       ) : (
         <>
           <PortfolioKPIs

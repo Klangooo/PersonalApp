@@ -150,19 +150,25 @@ export default function ExpensesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold">Despesas</h1>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <Button
+            variant="outline"
+            onClick={() => setImportDialogOpen(true)}
+            className="min-w-0"
+          >
             <Upload className="mr-2 h-4 w-4" />
-            Importar CSV
+            <span className="truncate">Importar CSV</span>
           </Button>
-          <Button onClick={handleNew}>Nova Despesa</Button>
+          <Button onClick={handleNew} className="min-w-0">
+            <span className="truncate">Nova Despesa</span>
+          </Button>
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -207,16 +213,16 @@ export default function ExpensesPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <Input
           type="month"
           value={filterMonth}
           onChange={(e) => setFilterMonth(e.target.value)}
-          className="w-44"
+          className="w-full"
         />
 
         <Select value={filterCategory} onValueChange={setFilterCategory}>
-          <SelectTrigger className="w-52">
+          <SelectTrigger className="w-full">
             <SelectValue placeholder="Todas as categorias" />
           </SelectTrigger>
           <SelectContent>
@@ -230,7 +236,7 @@ export default function ExpensesPage() {
         </Select>
 
         <Select value={filterType} onValueChange={setFilterType}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger className="w-full">
             <SelectValue placeholder="Todos os tipos" />
           </SelectTrigger>
           <SelectContent>
@@ -244,10 +250,11 @@ export default function ExpensesPage() {
 
       {error && <p className="text-sm text-red-500">{error}</p>}
 
-      {/* Table */}
-      <Card>
-        <CardContent className="p-0">
-          <Table>
+      {/* Desktop table */}
+      <div className="hidden lg:block">
+        <Card>
+          <CardContent className="p-0">
+            <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Data</TableHead>
@@ -355,9 +362,106 @@ export default function ExpensesPage() {
                 })
               )}
             </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+            </Table>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Mobile expense cards */}
+      <div className="space-y-3 lg:hidden">
+        {loading ? (
+          <p className="py-8 text-center text-muted-foreground">Carregando...</p>
+        ) : expenses.length === 0 ? (
+          <p className="py-8 text-center text-muted-foreground">
+            Sem despesas para este filtro.
+          </p>
+        ) : (
+          expenses.map((expense) => {
+            const cat = categoryMap.get(expense._cr6ca_category_value ?? "");
+            const isParcelada =
+              expense.cr6ca_expense_type === ExpenseType.Parcelada;
+            const displayDate = resolveExpenseDisplayDate(expense);
+
+            return (
+              <Card key={expense.cr6ca_expenseid}>
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm text-muted-foreground">
+                        {displayDate ? formatDateBR(displayDate) : "—"}
+                      </p>
+                      <p className="break-words font-medium">
+                        {expense.cr6ca_name ?? "—"}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-right font-semibold">
+                      {formatBRL(expense.cr6ca_amount ?? 0)}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {cat ? (
+                      <Badge
+                        className="max-w-full gap-1 whitespace-normal break-words text-white"
+                        style={{
+                          backgroundColor: cat.cr6ca_color ?? "#6b7280",
+                        }}
+                      >
+                        <DynamicIcon
+                          name={cat.cr6ca_icon}
+                          className="h-3 w-3 shrink-0"
+                        />
+                        {cat.cr6ca_name}
+                      </Badge>
+                    ) : (
+                      <span className="text-sm text-muted-foreground">
+                        Categoria: —
+                      </span>
+                    )}
+                    <Badge variant="outline">
+                      {typeLabel(expense.cr6ca_expense_type)}
+                    </Badge>
+                  </div>
+
+                  {isParcelada &&
+                    expense.cr6ca_installment_number &&
+                    expense.cr6ca_total_installments && (
+                      <p className="text-sm text-muted-foreground">
+                        Parcela: {expense.cr6ca_installment_number}/
+                        {expense.cr6ca_total_installments}
+                      </p>
+                    )}
+
+                  {expense.cr6ca_notes && (
+                    <p className="break-words text-sm text-muted-foreground">
+                      {expense.cr6ca_notes}
+                    </p>
+                  )}
+
+                  <div className="flex justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Editar ${expense.cr6ca_name ?? "despesa"}`}
+                      onClick={() => handleEdit(expense)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Excluir ${expense.cr6ca_name ?? "despesa"}`}
+                      onClick={() => handleDelete(expense)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })
+        )}
+      </div>
 
       <ExpenseFormDialog
         open={dialogOpen}

@@ -193,13 +193,13 @@ export default function TemplatesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold">Templates de Despesa</h1>
-        <Button onClick={handleNew}>Novo Template</Button>
+        <Button className="max-lg:min-h-11" onClick={handleNew}>Novo Template</Button>
       </div>
 
       {applyMessage && (
-        <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+        <div className="break-words rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
           {applyMessage}
         </div>
       )}
@@ -209,8 +209,8 @@ export default function TemplatesPage() {
       {/* Table */}
       <Card>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
+          <Table className="max-lg:block">
+            <TableHeader className="hidden lg:table-header-group">
               <TableRow>
                 <TableHead>Nome</TableHead>
                 <TableHead>Categoria</TableHead>
@@ -221,7 +221,7 @@ export default function TemplatesPage() {
                 <TableHead className="text-right">Ações</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className="max-lg:block">
               {loading ? (
                 <TableRow>
                   <TableCell
@@ -247,22 +247,27 @@ export default function TemplatesPage() {
                   const isParcelada = tplType === TemplateType.Parcelada;
 
                   return (
-                    <TableRow key={tpl.cr6ca_expensetemplateid}>
-                      <TableCell>{tpl.cr6ca_name ?? "—"}</TableCell>
+                    <TableRow
+                      key={tpl.cr6ca_expensetemplateid}
+                      className="max-lg:grid max-lg:grid-cols-2 max-lg:p-2"
+                    >
+                      <TableCell className="max-lg:col-span-2 max-lg:min-w-0 max-lg:break-words max-lg:font-medium">
+                        {tpl.cr6ca_name ?? "—"}
+                      </TableCell>
 
-                      <TableCell>
+                      <TableCell className="max-lg:col-span-2 max-lg:min-w-0">
                         {cat ? (
                           <Badge
-                            className="gap-1 text-white"
+                            className="gap-1 text-white max-lg:max-w-full max-lg:break-words"
                             style={{
                               backgroundColor: cat.cr6ca_color ?? "#6b7280",
                             }}
                           >
                             <DynamicIcon
                               name={cat.cr6ca_icon}
-                              className="h-3 w-3"
+                              className="h-3 w-3 shrink-0"
                             />
-                            {cat.cr6ca_name}
+                            <span className="max-lg:min-w-0">{cat.cr6ca_name}</span>
                           </Badge>
                         ) : (
                           <span className="text-muted-foreground">—</span>
@@ -270,31 +275,37 @@ export default function TemplatesPage() {
                       </TableCell>
 
                       <TableCell>
+                        <span className="mb-1 block text-xs text-muted-foreground lg:hidden">Tipo</span>
                         <Badge variant="outline">
                           {templateTypeLabel(tplType)}
                         </Badge>
                       </TableCell>
 
-                      <TableCell className="text-right font-medium">
+                      <TableCell className="text-right font-medium max-lg:min-w-0 max-lg:break-words">
+                        <span className="mb-1 block text-xs font-normal text-muted-foreground lg:hidden">Valor padrão</span>
                         {formatBRL(tpl.cr6ca_default_amount ?? 0)}
                       </TableCell>
 
-                      <TableCell className="text-center">
+                      <TableCell className="text-center max-lg:text-left">
+                        <span className="mb-1 block text-xs text-muted-foreground lg:hidden">Dia do mês</span>
                         {tpl.cr6ca_day_of_month ?? "—"}
                       </TableCell>
 
-                      <TableCell className="text-center">
+                      <TableCell className="text-center max-lg:text-right">
+                        <span className="mb-1 block text-xs text-muted-foreground lg:hidden">Parcelas</span>
                         {isParcelada && tpl.cr6ca_total_installments
                           ? tpl.cr6ca_total_installments
                           : "—"}
                       </TableCell>
 
-                      <TableCell className="text-right">
+                      <TableCell className="text-right max-lg:col-span-2">
                         <div className="flex justify-end gap-1">
                           <Button
                             variant="ghost"
                             size="icon"
                             title="Aplicar template"
+                            aria-label="Aplicar template"
+                            className="max-lg:h-11 max-lg:w-11"
                             onClick={() => handleApply(tpl)}
                           >
                             <PlayCircle className="h-4 w-4" />
@@ -303,6 +314,8 @@ export default function TemplatesPage() {
                             variant="ghost"
                             size="icon"
                             title="Editar"
+                            aria-label="Editar"
+                            className="max-lg:h-11 max-lg:w-11"
                             onClick={() => handleEdit(tpl)}
                           >
                             <Pencil className="h-4 w-4" />
@@ -311,6 +324,8 @@ export default function TemplatesPage() {
                             variant="ghost"
                             size="icon"
                             title="Excluir"
+                            aria-label="Excluir"
+                            className="max-lg:h-11 max-lg:w-11"
                             onClick={() => handleDelete(tpl)}
                           >
                             <Trash2 className="h-4 w-4" />

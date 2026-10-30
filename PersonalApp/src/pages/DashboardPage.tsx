@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Chart as ChartJS,
   ArcElement,
@@ -8,7 +8,7 @@ import {
   Tooltip,
   Legend,
 } from "chart.js";
-import type { ChartOptions } from "chart.js";
+import type { ChartData, ChartOptions } from "chart.js";
 import { Bar, Doughnut } from "react-chartjs-2";
 import { Loader2 } from "lucide-react";
 import { DashboardKpiCards } from "@/components/dashboard/DashboardKpiCards";
@@ -100,6 +100,61 @@ function EmptyExpensesMessage() {
     <p className="py-8 text-sm text-muted-foreground">
       Sem dados ainda — adicione despesas em <span className="font-medium">Despesas</span>.
     </p>
+  );
+}
+
+function CategoryDoughnut({ data }: { data: ChartData<"doughnut", number[], string> }) {
+  const chartRef = useRef<ChartJS<"doughnut"> | null>(null);
+  const [hiddenCategories, setHiddenCategories] = useState<number[]>([]);
+
+  return (
+    <>
+      <div className="relative h-64 w-full min-w-0 max-w-xs">
+        <Doughnut
+          ref={chartRef}
+          data={data}
+          options={{
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => ` ${formatBRL(ctx.parsed as number)}`,
+                },
+              },
+            },
+          }}
+        />
+      </div>
+      <ul aria-label="Categorias do gráfico" className="mt-4 flex w-full min-w-0 flex-wrap justify-center gap-x-4 gap-y-2 text-sm">
+        {data.labels?.map((label, index) => (
+          <li key={index} className="min-w-0 max-w-full">
+            <button
+              type="button"
+              aria-pressed={!hiddenCategories.includes(index)}
+              className="flex min-h-11 min-w-0 max-w-full cursor-pointer items-center gap-2 rounded px-2 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => {
+                const chart = chartRef.current;
+                if (!chart) return;
+                chart.toggleDataVisibility(index);
+                chart.update();
+                setHiddenCategories((hidden) => hidden.includes(index)
+                  ? hidden.filter((value) => value !== index)
+                  : [...hidden, index]);
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="h-3 w-3 shrink-0 rounded-sm"
+                style={{ backgroundColor: (data.datasets[0].backgroundColor as string[])[index] }}
+              />
+              <span className={cn("min-w-0", hiddenCategories.includes(index) && "line-through")}>{label}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 
@@ -298,6 +353,7 @@ export default function DashboardPage() {
 
   const barOptions: ChartOptions<"bar"> = {
     responsive: true,
+    maintainAspectRatio: false,
     plugins: { legend: { display: false } },
     scales: {
       y: {
@@ -322,10 +378,10 @@ export default function DashboardPage() {
   const selectedMonthDescription = monthLongLabel(selectedMonthKey);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6 break-words">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold">Dashboard</h1>
             {badgeText ? <Badge variant="outline">{badgeText}</Badge> : null}
@@ -338,14 +394,17 @@ export default function DashboardPage() {
 
         <Input
           type="month"
+          aria-label="Mês do dashboard"
           value={selectedMonthKey}
           onChange={(event) => handleMonthChange(event.currentTarget.value)}
-          className="w-44"
+          className="min-h-11 w-full min-w-0 max-w-full sm:w-44 sm:shrink-0"
         />
       </div>
 
       {/* ── Seção 1: KPI Cards ─────────────────────────────────────────────── */}
-      <DashboardKpiCards {...kpiStates} />
+      <div className="min-w-0 [&>div>*]:min-w-0">
+        <DashboardKpiCards {...kpiStates} />
+      </div>
 
       {/* ── Seção 2: Gráficos ─────────────────────────────────────────────── */}
       <DashboardTrendChart
@@ -355,34 +414,19 @@ export default function DashboardPage() {
         error={trendError}
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Gastos por categoria */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">Gastos por categoria — {selectedMonthDescription}</CardTitle>
           </CardHeader>
-          <CardContent className="flex items-center justify-center">
+          <CardContent className="flex min-w-0 flex-col items-center justify-center">
             {dashboardWindow.loading || snapshot.loading ? (
               <LoadingMessage />
             ) : firstError(expenseDataError, categoryDataError) ? (
               <ErrorMessage message={firstError(expenseDataError, categoryDataError) ?? "Erro ao carregar categorias."} />
             ) : doughnutValues.length > 0 ? (
-              <div className="w-full max-w-xs">
-                <Doughnut
-                  data={doughnutData}
-                  options={{
-                    responsive: true,
-                    plugins: {
-                      legend: { position: "bottom" },
-                      tooltip: {
-                        callbacks: {
-                          label: (ctx) => ` ${formatBRL(ctx.parsed as number)}`,
-                        },
-                      },
-                    },
-                  }}
-                />
-              </div>
+              <CategoryDoughnut data={doughnutData} />
             ) : (
               <EmptyExpensesMessage />
             )}
@@ -390,7 +434,7 @@ export default function DashboardPage() {
         </Card>
 
         {/* Gastos por mês */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader>
             <CardTitle className="text-base">Gastos por mês — 6 meses até {selectedMonthDescription}</CardTitle>
           </CardHeader>
@@ -400,7 +444,9 @@ export default function DashboardPage() {
             ) : expenseDataError ? (
               <ErrorMessage message={expenseDataError} />
             ) : barValues.some((value) => value > 0) ? (
-              <Bar data={barData} options={barOptions} />
+              <div className="relative h-72 min-w-0">
+                <Bar data={barData} options={barOptions} />
+              </div>
             ) : (
               <EmptyExpensesMessage />
             )}
@@ -409,11 +455,61 @@ export default function DashboardPage() {
       </div>
 
       {/* ── Seção 3: Top 5 maiores gastos do mês ─────────────────────────── */}
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle className="text-base">Top 5 maiores gastos — {selectedMonthDescription}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="px-4 pb-4 lg:hidden">
+            {dashboardWindow.loading || snapshot.loading ? (
+              <LoadingMessage />
+            ) : firstError(expenseDataError, categoryDataError) ? (
+              <ErrorMessage message={firstError(expenseDataError, categoryDataError) ?? "Erro ao carregar despesas."} />
+            ) : top5.length === 0 ? (
+              <EmptyExpensesMessage />
+            ) : (
+              <ul aria-label="Top 5 maiores gastos" className="space-y-3">
+                {top5.map((expense) => {
+                  const category = categoryMap.get(expense._cr6ca_category_value ?? "");
+                  return (
+                    <li key={expense.cr6ca_expenseid} className="min-w-0 rounded-lg border p-4">
+                      <dl className="space-y-3 text-sm">
+                        <div>
+                          <dt className="text-muted-foreground">Data</dt>
+                          <dd>{expense.cr6ca_expense_date ? formatDateBR(expense.cr6ca_expense_date) : "—"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Descrição</dt>
+                          <dd className="font-medium">{expense.cr6ca_name ?? "—"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Categoria</dt>
+                          <dd>
+                            {category ? (
+                              <Badge
+                                className="max-w-full items-start gap-1 whitespace-normal text-white"
+                                style={{ backgroundColor: category.cr6ca_color ?? "#6b7280" }}
+                              >
+                                <DynamicIcon name={category.cr6ca_icon} className="mt-0.5 h-3 w-3 shrink-0" />
+                                <span className="min-w-0">{category.cr6ca_name}</span>
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-muted-foreground">Valor</dt>
+                          <dd className="text-base font-bold">{formatBRL(numericValue(expense.cr6ca_amount))}</dd>
+                        </div>
+                      </dl>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          <div className="hidden lg:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -473,6 +569,7 @@ export default function DashboardPage() {
               )}
             </TableBody>
           </Table>
+          </div>
         </CardContent>
       </Card>
     </div>

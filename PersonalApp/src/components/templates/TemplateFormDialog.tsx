@@ -146,14 +146,14 @@ export function TemplateFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] sm:max-w-[480px] [&>button]:max-lg:right-1 [&>button]:max-lg:top-1 [&>button]:max-lg:h-11 [&>button]:max-lg:w-11">
         <DialogHeader>
           <DialogTitle>
             {template ? "Editar Template" : "Novo Template"}
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 py-2">
+        <div className="min-w-0 space-y-4 py-2 [&_input]:max-lg:min-h-11 [&_input]:max-sm:text-base [&_textarea]:max-sm:text-base">
           <div className="space-y-1">
             <Label htmlFor="tpl-name">Nome *</Label>
             <Input
@@ -183,14 +183,15 @@ export function TemplateFormDialog({
               value={form.categoryId}
               onValueChange={(v) => set("categoryId", v)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="min-w-0 max-lg:h-11">
                 <SelectValue placeholder="Selecione uma categoria" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-w-[calc(100vw-2rem)]">
                 {categories.map((cat) => (
                   <SelectItem
                     key={cat.cr6ca_categoryid}
                     value={cat.cr6ca_categoryid}
+                    className="break-words [&>span]:min-w-0"
                   >
                     {cat.cr6ca_name}
                   </SelectItem>
@@ -205,7 +206,7 @@ export function TemplateFormDialog({
               value={form.templateType}
               onValueChange={(v) => set("templateType", v)}
             >
-              <SelectTrigger>
+              <SelectTrigger className="max-lg:h-11">
                 <SelectValue placeholder="Selecione o tipo" />
               </SelectTrigger>
               <SelectContent>
@@ -261,7 +262,7 @@ export function TemplateFormDialog({
           {error && <p className="text-sm text-red-500">{error}</p>}
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-0 [&_button]:max-lg:min-h-11">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}

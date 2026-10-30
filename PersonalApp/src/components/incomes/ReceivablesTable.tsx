@@ -135,145 +135,266 @@ export function ReceivablesTable<TRow extends ReceivableInstallmentRow>({
           />
         </div>
 
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Devedor</TableHead>
-              <TableHead>Descrição</TableHead>
-              <TableHead>Parcela</TableHead>
-              <TableHead>Vencimento</TableHead>
-              <TableHead className="text-right">Valor</TableHead>
-              <TableHead>Status</TableHead>
-              {showActions && <TableHead className="text-right">Ações</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
+        <div className="hidden lg:block">
+          <Table>
+            <TableHeader>
               <TableRow>
-                <TableCell
-                  colSpan={showActions ? 7 : 6}
-                  className="py-8 text-center text-muted-foreground"
-                >
-                  Carregando parcelas...
-                </TableCell>
+                <TableHead>Devedor</TableHead>
+                <TableHead>Descrição</TableHead>
+                <TableHead>Parcela</TableHead>
+                <TableHead>Vencimento</TableHead>
+                <TableHead className="text-right">Valor</TableHead>
+                <TableHead>Status</TableHead>
+                {showActions && <TableHead className="text-right">Ações</TableHead>}
               </TableRow>
-            ) : showBaseEmptyState ? (
-              <TableRow>
-                <TableCell
-                  colSpan={showActions ? 7 : 6}
-                  className="py-10 text-center text-muted-foreground"
-                >
-                  <div className="space-y-2">
-                    <p className="font-medium text-foreground">
-                      Nenhum acordo cadastrado ainda.
-                    </p>
-                    <p className="text-sm">
-                      Crie seu primeiro acordo a receber para começar o controle operacional das
-                      parcelas.
-                    </p>
-                    {onCreateFirstAgreement && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-1"
-                        onClick={onCreateFirstAgreement}
-                      >
-                        Criar primeiro acordo
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ) : showFilterEmptyState ? (
-              <TableRow>
-                <TableCell
-                  colSpan={showActions ? 7 : 6}
-                  className="py-8 text-center text-muted-foreground"
-                >
-                  Nenhuma parcela encontrada para o filtro informado.
-                </TableCell>
-              </TableRow>
-            ) : (
-              filteredInstallments.map((installment) => {
-                const status = getStatusView(installment, referenceDate);
-                const canConfirm = isInstallmentConfirmable
-                  ? isInstallmentConfirmable(installment)
-                  : !installment.receivedDate;
-                return (
-                  <TableRow
-                    key={`${installment.agreementId}-${installment.installmentNumber}-${installment.totalInstallments}`}
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={showActions ? 7 : 6}
+                    className="py-8 text-center text-muted-foreground"
                   >
-                    <TableCell className="font-medium">{installment.debtorName}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1">
-                        {installment.description}
-                        {installment.notes && (
-                          <TooltipProvider delayDuration={200}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground cursor-default" />
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs whitespace-pre-wrap">
-                                {installment.notes}
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      {installment.installmentNumber}/{installment.totalInstallments}
-                    </TableCell>
-                    <TableCell>{formatDateBR(installment.dueDate)}</TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatBRL(installment.amount)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge className={status.className}>{status.label}</Badge>
-                    </TableCell>
-                    {showActions && (
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          {canConfirm && onConfirmInstallment && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => onConfirmInstallment(installment)}
-                            >
-                              Confirmar
-                            </Button>
+                    Carregando parcelas...
+                  </TableCell>
+                </TableRow>
+              ) : showBaseEmptyState ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={showActions ? 7 : 6}
+                    className="py-10 text-center text-muted-foreground"
+                  >
+                    <div className="space-y-2">
+                      <p className="font-medium text-foreground">
+                        Nenhum acordo cadastrado ainda.
+                      </p>
+                      <p className="text-sm">
+                        Crie seu primeiro acordo a receber para começar o controle operacional das
+                        parcelas.
+                      </p>
+                      {onCreateFirstAgreement && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="mt-1"
+                          onClick={onCreateFirstAgreement}
+                        >
+                          Criar primeiro acordo
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : showFilterEmptyState ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={showActions ? 7 : 6}
+                    className="py-8 text-center text-muted-foreground"
+                  >
+                    Nenhuma parcela encontrada para o filtro informado.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                filteredInstallments.map((installment) => {
+                  const status = getStatusView(installment, referenceDate);
+                  const canConfirm = isInstallmentConfirmable
+                    ? isInstallmentConfirmable(installment)
+                    : !installment.receivedDate;
+                  return (
+                    <TableRow
+                      key={`${installment.agreementId}-${installment.installmentNumber}-${installment.totalInstallments}`}
+                    >
+                      <TableCell className="font-medium">{installment.debtorName}</TableCell>
+                      <TableCell>
+                        <span className="flex items-center gap-1">
+                          {installment.description}
+                          {installment.notes && (
+                            <TooltipProvider delayDuration={200}>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Info className="h-3.5 w-3.5 shrink-0 text-muted-foreground cursor-default" />
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs whitespace-pre-wrap">
+                                  {installment.notes}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
                           )}
-                          {onEditInstallment && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              title="Editar parcela"
-                              onClick={() => onEditInstallment(installment)}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                          {onDeleteInstallment && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-destructive hover:text-destructive"
-                              title="Excluir"
-                              onClick={() => onDeleteInstallment(installment)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </div>
+                        </span>
                       </TableCell>
+                      <TableCell>
+                        {installment.installmentNumber}/{installment.totalInstallments}
+                      </TableCell>
+                      <TableCell>{formatDateBR(installment.dueDate)}</TableCell>
+                      <TableCell className="text-right font-medium">
+                        {formatBRL(installment.amount)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={status.className}>{status.label}</Badge>
+                      </TableCell>
+                      {showActions && (
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            {canConfirm && onConfirmInstallment && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => onConfirmInstallment(installment)}
+                              >
+                                Confirmar
+                              </Button>
+                            )}
+                            {onEditInstallment && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                title="Editar parcela"
+                                aria-label="Editar parcela"
+                                onClick={() => onEditInstallment(installment)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {onDeleteInstallment && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                title="Excluir"
+                                aria-label="Excluir parcela"
+                                onClick={() => onDeleteInstallment(installment)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        <div className="space-y-3 lg:hidden">
+          {loading ? (
+            <p className="py-8 text-center text-muted-foreground">Carregando parcelas...</p>
+          ) : showBaseEmptyState ? (
+            <div className="space-y-2 py-6 text-center text-muted-foreground">
+              <p className="font-medium text-foreground">Nenhum acordo cadastrado ainda.</p>
+              <p className="text-sm">
+                Crie seu primeiro acordo a receber para começar o controle operacional das
+                parcelas.
+              </p>
+              {onCreateFirstAgreement && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-1 min-h-11"
+                  onClick={onCreateFirstAgreement}
+                >
+                  Criar primeiro acordo
+                </Button>
+              )}
+            </div>
+          ) : showFilterEmptyState ? (
+            <p className="py-8 text-center text-muted-foreground">
+              Nenhuma parcela encontrada para o filtro informado.
+            </p>
+          ) : (
+            filteredInstallments.map((installment) => {
+              const status = getStatusView(installment, referenceDate);
+              const canConfirm = isInstallmentConfirmable
+                ? isInstallmentConfirmable(installment)
+                : !installment.receivedDate;
+              return (
+                <Card
+                  key={`${installment.agreementId}-${installment.installmentNumber}-${installment.totalInstallments}`}
+                >
+                  <CardContent className="min-w-0 space-y-4 p-4">
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <h3 className="break-words font-semibold">{installment.debtorName}</h3>
+                        <p className="break-words text-sm text-muted-foreground">
+                          {installment.description}
+                        </p>
+                      </div>
+                      <Badge className={`shrink-0 ${status.className}`}>{status.label}</Badge>
+                    </div>
+
+                    {installment.notes && (
+                      <p className="break-words text-sm text-muted-foreground">
+                        <span className="font-medium text-foreground">Observações: </span>
+                        {installment.notes}
+                      </p>
                     )}
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+
+                    <dl className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                      <div className="min-w-0">
+                        <dt className="text-muted-foreground">Parcela</dt>
+                        <dd className="break-words font-medium">
+                          {installment.installmentNumber}/{installment.totalInstallments}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt className="text-muted-foreground">Vencimento</dt>
+                        <dd className="break-words font-medium">
+                          {formatDateBR(installment.dueDate)}
+                        </dd>
+                      </div>
+                      <div className="col-span-2 min-w-0">
+                        <dt className="text-muted-foreground">Valor</dt>
+                        <dd className="break-words text-lg font-semibold">
+                          {formatBRL(installment.amount)}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {showActions && (
+                      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+                        {canConfirm && onConfirmInstallment && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="min-h-11"
+                            onClick={() => onConfirmInstallment(installment)}
+                          >
+                            Confirmar
+                          </Button>
+                        )}
+                        {onEditInstallment && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-11 w-11"
+                            aria-label={`Editar parcela ${installment.installmentNumber} de ${installment.debtorName}`}
+                            onClick={() => onEditInstallment(installment)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {onDeleteInstallment && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-11 w-11 text-destructive hover:text-destructive"
+                            aria-label={`Excluir parcela ${installment.installmentNumber} de ${installment.debtorName}`}
+                            onClick={() => onDeleteInstallment(installment)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
       </CardContent>
     </Card>
   );

@@ -281,7 +281,65 @@ export default function SettingsPage() {
               Carregando...
             </div>
           ) : (
-            <div className="rounded-md border">
+            <>
+            <div className="space-y-3 md:hidden">
+              {categories.length === 0 ? (
+                <p className="rounded-md border p-4 text-center text-sm text-muted-foreground">
+                  Nenhuma categoria cadastrada. Use "Dados Iniciais" para popular.
+                </p>
+              ) : (
+                categories.map((cat) => (
+                  <Card key={cat.cr6ca_categoryid}>
+                    <CardContent className="space-y-3 p-4">
+                      <div className="flex items-start gap-3">
+                        <span
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
+                          style={{ backgroundColor: cat.cr6ca_color ?? "#64748b" }}
+                        >
+                          <DynamicIcon name={cat.cr6ca_icon} className="h-4 w-4 text-white" />
+                        </span>
+                        <span className="min-w-0 break-words font-medium">
+                          {cat.cr6ca_name}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3">
+                        {(cat.cr6ca_type as number) === CategoryType.Receita ? (
+                          <Badge className="bg-green-600 hover:bg-green-700">Receita</Badge>
+                        ) : (
+                          <Badge variant="destructive">Despesa</Badge>
+                        )}
+                        <span className="inline-flex items-center gap-2 text-xs font-mono text-muted-foreground">
+                          <span
+                            className="h-4 w-4 shrink-0 rounded-full border"
+                            style={{ backgroundColor: cat.cr6ca_color ?? "#64748b" }}
+                          />
+                          {cat.cr6ca_color ?? "—"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          className="min-h-11"
+                          onClick={() => openEdit(cat)}
+                        >
+                          <Pencil className="mr-2 h-4 w-4" />
+                          Editar
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="min-h-11 text-destructive hover:text-destructive"
+                          onClick={() => deleteCategory(cat.cr6ca_categoryid)}
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          Excluir
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))
+              )}
+            </div>
+            <div className="hidden rounded-md border md:block">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -366,6 +424,7 @@ export default function SettingsPage() {
                 </TableBody>
               </Table>
             </div>
+            </>
           )}
         </TabsContent>
 
@@ -480,7 +539,7 @@ export default function SettingsPage() {
 
       {/* ── Dialog: Criar / Editar Categoria ── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="w-[calc(100%-2rem)] max-h-[90dvh] sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {editId ? "Editar Categoria" : "Nova Categoria"}
@@ -532,6 +591,7 @@ export default function SettingsPage() {
               <div className="flex gap-2 items-center">
                 <Input
                   id="cat-icon"
+                  className="min-w-0"
                   placeholder="Ex: Utensils, Car, Home"
                   value={form.cr6ca_icon}
                   onChange={(e) =>
@@ -563,7 +623,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0">
             <Button
               variant="outline"
               onClick={() => setDialogOpen(false)}

@@ -361,20 +361,19 @@ export default function IncomePage() {
       <h1 className="text-2xl font-bold">Receitas</h1>
 
       <Tabs defaultValue="receitas" className="space-y-4">
-        <TabsList>
+        <TabsList className="grid w-full grid-cols-2 sm:w-fit">
           <TabsTrigger value="receitas">Receitas</TabsTrigger>
           <TabsTrigger value="a-receber">A Receber</TabsTrigger>
         </TabsList>
 
         <TabsContent value="receitas" className="space-y-6">
           {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div />
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={handleLancarSalario}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button className="w-full sm:w-auto" variant="outline" onClick={handleLancarSalario}>
                 Lançar salário do mês
               </Button>
-              <Button onClick={handleNew}>Nova Receita</Button>
+              <Button className="w-full sm:w-auto" onClick={handleNew}>Nova Receita</Button>
             </div>
           </div>
 
@@ -417,16 +416,16 @@ export default function IncomePage() {
           </div>
 
           {/* Filters */}
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <Input
               type="month"
               value={filterMonth}
               onChange={(e) => setFilterMonth(e.target.value)}
-              className="w-44"
+              className="w-full sm:w-44"
             />
 
             <Select value={filterType} onValueChange={setFilterType}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-full sm:w-40">
                 <SelectValue placeholder="Todos os tipos" />
               </SelectTrigger>
               <SelectContent>
@@ -440,98 +439,170 @@ export default function IncomePage() {
 
           {error && <p className="text-sm text-red-500">{error}</p>}
 
-          {/* Table */}
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Data</TableHead>
-                    <TableHead>Descrição</TableHead>
-                    <TableHead>Fonte</TableHead>
-                    <TableHead>Tipo</TableHead>
-                    <TableHead>Recorrente</TableHead>
-                    <TableHead className="text-right">Valor</TableHead>
-                    <TableHead className="text-right">Ações</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
+          {/* Desktop table */}
+          <div className="hidden lg:block">
+            <Card>
+              <CardContent className="p-0">
+                <Table>
+                  <TableHeader>
                     <TableRow>
-                      <TableCell
-                        colSpan={7}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        Carregando...
-                      </TableCell>
+                      <TableHead>Data</TableHead>
+                      <TableHead>Descrição</TableHead>
+                      <TableHead>Fonte</TableHead>
+                      <TableHead>Tipo</TableHead>
+                      <TableHead>Recorrente</TableHead>
+                      <TableHead className="text-right">Valor</TableHead>
+                      <TableHead className="text-right">Ações</TableHead>
                     </TableRow>
-                  ) : incomes.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={7}
-                        className="py-8 text-center text-muted-foreground"
-                      >
-                        Sem receitas para este filtro.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    incomes.map((income) => (
-                      <TableRow key={income.cr6ca_incomeid}>
-                        <TableCell>
-                          {income.cr6ca_income_date ? formatDateBR(income.cr6ca_income_date) : "—"}
-                        </TableCell>
-
-                        <TableCell>{income.cr6ca_name ?? "—"}</TableCell>
-
-                        <TableCell className="text-muted-foreground">
-                          {income.cr6ca_source === RECEIVABLE_INCOME_SOURCE ? (
-                            <Badge variant="secondary">{RECEIVABLE_INCOME_SOURCE}</Badge>
-                          ) : (
-                            income.cr6ca_source ?? "—"
-                          )}
-                        </TableCell>
-
-                        <TableCell>
-                          <Badge variant="outline">{typeLabel(income.cr6ca_income_type)}</Badge>
-                        </TableCell>
-
-                        <TableCell>
-                          {income.cr6ca_is_recurring ? (
-                            <Repeat className="h-4 w-4 text-muted-foreground" />
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </TableCell>
-
-                        <TableCell className="text-right font-medium">
-                          {formatBRL(income.cr6ca_amount ?? 0)}
-                        </TableCell>
-
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleEdit(income)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleDelete(income)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
+                  </TableHeader>
+                  <TableBody>
+                    {loading ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={7}
+                          className="py-8 text-center text-muted-foreground"
+                        >
+                          Carregando...
                         </TableCell>
                       </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+                    ) : incomes.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={7}
+                          className="py-8 text-center text-muted-foreground"
+                        >
+                          Sem receitas para este filtro.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      incomes.map((income) => (
+                        <TableRow key={income.cr6ca_incomeid}>
+                          <TableCell>
+                            {income.cr6ca_income_date ? formatDateBR(income.cr6ca_income_date) : "—"}
+                          </TableCell>
+
+                          <TableCell>{income.cr6ca_name ?? "—"}</TableCell>
+
+                          <TableCell className="text-muted-foreground">
+                            {income.cr6ca_source === RECEIVABLE_INCOME_SOURCE ? (
+                              <Badge variant="secondary">{RECEIVABLE_INCOME_SOURCE}</Badge>
+                            ) : (
+                              income.cr6ca_source ?? "—"
+                            )}
+                          </TableCell>
+
+                          <TableCell>
+                            <Badge variant="outline">{typeLabel(income.cr6ca_income_type)}</Badge>
+                          </TableCell>
+
+                          <TableCell>
+                            {income.cr6ca_is_recurring ? (
+                              <Repeat className="h-4 w-4 text-muted-foreground" />
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+
+                          <TableCell className="text-right font-medium">
+                            {formatBRL(income.cr6ca_amount ?? 0)}
+                          </TableCell>
+
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Editar ${income.cr6ca_name ?? "receita"}`}
+                                onClick={() => handleEdit(income)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                aria-label={`Excluir ${income.cr6ca_name ?? "receita"}`}
+                                onClick={() => handleDelete(income)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Mobile income cards */}
+          <div className="space-y-3 lg:hidden">
+            {loading ? (
+              <p className="py-8 text-center text-muted-foreground">Carregando...</p>
+            ) : incomes.length === 0 ? (
+              <p className="py-8 text-center text-muted-foreground">
+                Sem receitas para este filtro.
+              </p>
+            ) : (
+              incomes.map((income) => (
+                <Card key={income.cr6ca_incomeid}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-sm text-muted-foreground">
+                          {income.cr6ca_income_date ? formatDateBR(income.cr6ca_income_date) : "—"}
+                        </p>
+                        <p className="break-words font-medium">{income.cr6ca_name ?? "—"}</p>
+                      </div>
+                      <p className="shrink-0 text-right font-semibold">
+                        {formatBRL(income.cr6ca_amount ?? 0)}
+                      </p>
+                    </div>
+
+                    <div className="flex min-w-0 flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-center">
+                      <div className="min-w-0 break-words">
+                        <span className="text-muted-foreground">Fonte: </span>
+                        {income.cr6ca_source === RECEIVABLE_INCOME_SOURCE ? (
+                          <Badge className="max-w-full whitespace-normal break-words" variant="secondary">
+                            {RECEIVABLE_INCOME_SOURCE}
+                          </Badge>
+                        ) : (
+                          income.cr6ca_source ?? "—"
+                        )}
+                      </div>
+                      <Badge className="w-fit max-w-full whitespace-normal break-words" variant="outline">
+                        {typeLabel(income.cr6ca_income_type)}
+                      </Badge>
+                      <span className="flex items-center gap-1 text-muted-foreground">
+                        {income.cr6ca_is_recurring && <Repeat className="h-4 w-4 shrink-0" />}
+                        {income.cr6ca_is_recurring ? "Recorrente" : "Não recorrente"}
+                      </span>
+                    </div>
+
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Editar ${income.cr6ca_name ?? "receita"}`}
+                        onClick={() => handleEdit(income)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Excluir ${income.cr6ca_name ?? "receita"}`}
+                        onClick={() => handleDelete(income)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
         </TabsContent>
 
         <TabsContent value="a-receber" className="space-y-6">
