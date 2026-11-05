@@ -12,6 +12,7 @@ import {
   generateGroupId,
   getExpenseMonthBounds,
   resolveExpenseDisplayDate,
+  sortExpensesByDisplayDate,
   topCategoryByExpense,
   totalInstallmentsAmount,
 } from "../expense-helpers";
@@ -100,28 +101,73 @@ describe("buildInstallmentOccurrencesFromPurchaseDate", () => {
   });
 });
 
-describe("expense billing cycle helpers", () => {
-  it("maps day 25 to current month and day 26 to next month", () => {
+describe("expense calendar month helpers", () => {
+  it("keeps all days in their calendar month", () => {
     expect(expenseMonthKey(new Date(2026, 7, 25))).toBe("2026-08");
-    expect(expenseMonthKey(new Date(2026, 7, 26))).toBe("2026-09");
+    expect(expenseMonthKey(new Date(2026, 7, 26))).toBe("2026-08");
+    for (const day of [1, 25, 26, 28, 31]) {
+      expect(expenseMonthKey(new Date(2026, 9, day))).toBe("2026-10");
+    }
   });
 
-  it("builds month bounds using 26th as cutoff", () => {
+  it("builds month bounds from the first day to the next month exclusively", () => {
     expect(getExpenseMonthBounds("2026-08")).toEqual({
-      start: "2026-07-26",
-      endExclusive: "2026-08-26",
+      start: "2026-08-01",
+      endExclusive: "2026-09-01",
+    });
+    expect(getExpenseMonthBounds("2026-10")).toEqual({
+      start: "2026-10-01",
+      endExclusive: "2026-11-01",
     });
   });
 
-  it("builds OData filter using billing-cycle bounds", () => {
+  it("builds OData filter using calendar-month bounds", () => {
     expect(buildMonthFilter("2026-08")).toBe(
-      "statecode eq 0 and cr6ca_expense_date ge 2026-07-26T00:00:00Z and cr6ca_expense_date lt 2026-08-26T00:00:00Z"
+      "statecode eq 0 and cr6ca_expense_date ge 2026-08-01T00:00:00Z and cr6ca_expense_date lt 2026-09-01T00:00:00Z"
     );
   });
 
-  it("parses ISO date and returns expense month key", () => {
-    expect(expenseMonthKeyFromIso("2026-08-26T00:00:00Z")).toBe("2026-09");
+  it("preserves the civil month in ISO and date-only values", () => {
+    expect(expenseMonthKeyFromIso("2026-08-26T00:00:00Z")).toBe("2026-08");
     expect(expenseMonthKeyFromIso("2026-08-25T00:00:00Z")).toBe("2026-08");
+    expect(expenseMonthKeyFromIso("2026-10-28")).toBe("2026-10");
+    expect(expenseMonthKeyFromIso("2026-11-01T00:00:00Z")).toBe("2026-11");
+    expect(expenseMonthKeyFromIso("2026-10-31T23:30:00-03:00")).toBe("2026-10");
+  });
+
+  it.each(["2024-02", "2026-02", "2026-12", "2027-01"])(
+    "handles month boundaries for %s",
+    (month) => {
+      const expectedEnd = {
+        "2024-02": "2024-03-01",
+        "2026-02": "2026-03-01",
+        "2026-12": "2027-01-01",
+        "2027-01": "2027-02-01",
+      }[month];
+      expect(getExpenseMonthBounds(month)).toEqual({
+        start: `${month}-01`,
+        endExclusive: expectedEnd,
+      });
+    }
+  );
+
+  it("keeps installment competence separate from the original displayed date", () => {
+    const occurrences = buildInstallmentOccurrencesFromPurchaseDate("2026-09-28", 3);
+    expect(occurrences.map(({ date }) => expenseMonthKeyFromIso(date))).toEqual([
+      "2026-09", "2026-10", "2026-11",
+    ]);
+    expect(occurrences.map(({ date, installmentNumber }) => resolveExpenseDisplayDate({
+      cr6ca_expense_date: date,
+      cr6ca_expense_type: ExpenseType.Parcelada,
+      cr6ca_installment_number: installmentNumber,
+    } as Cr6ca_expenses))).toEqual(["2026-09-28", "2026-09-28", "2026-09-28"]);
+  });
+
+  it.each([
+    ["2024-01-31", "2024-02-29"],
+    ["2026-01-31", "2026-02-28"],
+  ])("preserves end-of-month clamping from %s", (purchaseDate, secondDate) => {
+    expect(buildInstallmentOccurrencesFromPurchaseDate(purchaseDate, 2)[1].date).toBe(secondDate);
   });
 });
 
@@ -200,5 +246,47 @@ describe("resolveExpenseDisplayDate", () => {
     } as Cr6ca_expenses;
 
     expect(resolveExpenseDisplayDate(installment)).toBe("2026-02-12");
+  });
+});
+
+describe("sortExpensesByDisplayDate", () => {
+  const row = (id: string, date?: string, installmentNumber?: number): Cr6ca_expenses =>
+    ({
+      cr6ca_expenseid: id,
+      cr6ca_expense_date: date,
+      cr6ca_expense_type: installmentNumber ? ExpenseType.Parcelada : ExpenseType.Variavel,
+      cr6ca_installment_number: installmentNumber,
+    } as Cr6ca_expenses);
+
+  it("orders by the displayed purchase date rather than the installment occurrence", () => {
+    const expenses = [
+      row("oct21", "2026-10-21"),
+      row("sep20", "2026-10-20T00:00:00Z", 2),
+      row("oct19", "2026-10-19T00:00:00Z"),
+      row("oct28", "2026-10-28"),
+    ];
+    const original = expenses.map((expense) => ({ ...expense }));
+    const sorted = sortExpensesByDisplayDate(Object.freeze(expenses));
+    expect(sorted.map((expense) => expense.cr6ca_expenseid)).toEqual([
+      "oct28", "oct21", "oct19", "sep20",
+    ]);
+    expect(expenses).toEqual(original);
+    expect(sorted[0]).toBe(expenses[3]);
+  });
+
+  it("keeps equal displayed dates stable and puts undated expenses last", () => {
+    const expenses = [
+      row("undated1"),
+      row("installment", "2026-10-28", 2),
+      row("variable", "2026-09-28T00:00:00Z"),
+      row("undated2"),
+    ];
+    expect(sortExpensesByDisplayDate(expenses).map((expense) => expense.cr6ca_expenseid)).toEqual([
+      "installment", "variable", "undated1", "undated2",
+    ]);
+  });
+
+  it("returns an empty list for empty input", () => {
+    expect(sortExpensesByDisplayDate([])).toEqual([]);
   });
 });

@@ -377,3 +377,39 @@ Executada no navegador integrado com app local, serviços interceptados somente 
 - Publicar o app quando autorizado e confirmar leitura/gravação pelo SDK no host Power Apps.
 - Falhas locais de baseline corrigidas com autorização posterior do usuário; sem pendência desses dois itens.
 - Commit não realizado; mudanças preexistentes do usuário preservadas.
+
+## Extensão BFII-09 — Redistribuição categoria → ativo (2026-11-04)
+
+**Decisão final:** manter uma única simulação e a meta configurada da categoria FIIs; a meta individual dos fundos segue pesos `N..1` no ranking. Substitui a proposta de manter fixo o saldo atual em FIIs.
+
+### T9 — Calcular metas individuais de FIIs e integrar ao modal
+
+**Estado:** concluída localmente e publicada em 2026-11-04; aceite autenticado no host pendente.
+**Requisito:** BFII-09.
+**Reutiliza:** `suggestRedistribution`, `AssetRow`, ranking da janela e normalização `.SA`.
+**Arquivos:** `ranked-redistribution.ts`, seu teste, `RedistributionModal.tsx` e `PortfolioPage.tsx`.
+**Dependências:** ranking T3, integração da Carteira T7.
+
+- [x] Meta configurada da categoria respeitada; pesos decrescentes, FIIs novos elegíveis e venda integral fora do ranking.
+- [x] Meta individual em centavos pelo maior resto; totais incluem operações individuais sem repetir a categoria.
+- [x] Sem ranking/cotação/configuração coerente, suspender FIIs e avisar sobre simulação parcial; ranking anterior disponível mantém referência explícita.
+- [x] Resultado deriva dos dados/ranking atuais, sem guardar uma sugestão obsoleta no estado do modal.
+- [x] 71 testes direcionados de ranking/redistribuição passaram; ESLint direcionado e build/type-check aprovados.
+- [x] Verificação funcional DOM em harness temporário: sete ranqueados + venda integral de ativo fora do ranking; sem aporte, aplicar/resgatar R$ 250; aporte R$ 200, aplicar R$ 450/resgatar R$ 250 e meta FII R$ 300. Categoria FIIs não apareceu também como movimento agregado.
+- [x] Ao tornar o ranking indisponível com resultado aberto, desapareceram linhas de FIIs e total projetado; aviso de simulação parcial exibido. Aporte negativo bloqueado, reabertura voltou a zero sem resultado.
+- [x] Documento a 375px permaneceu com largura 375px; diálogo ficou dentro do viewport, tabelas com rolagem própria.
+
+**Consulta remota:** MCP leu categoria FIIS com meta 25% e os vínculos de 19 ativos FII ativos à mesma categoria; sem novas tabelas, Flows ou alterações em dados financeiros.
+
+**Limitação da validação:** captura visual da superfície integrada indisponível; testes de interação do harness usaram eventos DOM porque cliques aguardavam estabilidade. Não alegar smoke visual do app publicado. Harness removido e servidor temporário encerrado.
+
+**Avisos de build:** Browserslist desatualizado e chunk maior que 500 KB; não foi introduzida atualização de dependências para esses avisos.
+
+### Publicação — 2026-11-04
+
+- Usuário confirmou publicar todo o código atual do projeto, incluindo alterações de despesas/estabelecimentos presentes no worktree.
+- Build executado novamente e aprovado; entrada `dist/index.html` conferida.
+- `npx power-apps push` confirmou `App pushed successfully` no ambiente `48fe6f65-19de-eb89-ae65-f3045614b74e`, app `16517052-9248-4e2a-a08f-a21a60efdb33`.
+- [Abrir PersonalApp](https://apps.powerapps.com/play/e/48fe6f65-19de-eb89-ae65-f3045614b74e/app/16517052-9248-4e2a-a08f-a21a60efdb33).
+- O processo herdou `NODE_TLS_REJECT_UNAUTHORIZED=0` e emitiu aviso de validação TLS desabilitada; não foi alterada essa configuração nesta execução.
+- CLI confirmou publicação; smoke autenticado da versão publicada não executado. Nenhuma operação financeira ou commit realizado.

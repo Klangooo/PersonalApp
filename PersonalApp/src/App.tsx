@@ -1,4 +1,4 @@
-import { createHashRouter, RouterProvider } from "react-router-dom";
+import { createHashRouter, Navigate, RouterProvider } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import DashboardPage from "@/pages/DashboardPage";
 import ExpensesPage from "@/pages/ExpensesPage";
@@ -7,7 +7,6 @@ import BudgetPage from "@/pages/BudgetPage";
 import PortfolioPage from "@/pages/PortfolioPage";
 import AccumulatedWealthPage from "@/pages/AccumulatedWealthPage";
 import GoalsPage from "@/pages/GoalsPage";
-import TemplatesPage from "@/pages/TemplatesPage";
 import SettingsPage from "@/pages/SettingsPage";
 
 const router = createHashRouter([
@@ -22,7 +21,7 @@ const router = createHashRouter([
       { path: "portfolio", element: <PortfolioPage /> },
       { path: "wealth", element: <AccumulatedWealthPage /> },
       { path: "goals", element: <GoalsPage /> },
-      { path: "templates", element: <TemplatesPage /> },
+      { path: "templates", element: <Navigate to="/expenses" replace /> },
       { path: "settings", element: <SettingsPage /> },
     ],
   },

@@ -66,13 +66,16 @@ describe("expense month closure", () => {
     expect(isExpenseMonthClosed("2026-09", beforeRollover)).toBe(false);
 
     const onRollover = new Date(2026, 8, 26);
-    expect(isExpenseMonthClosed("2026-09", onRollover)).toBe(true);
+    expect(isExpenseMonthClosed("2026-09", onRollover)).toBe(false);
     expect(isExpenseMonthClosed("2026-10", onRollover)).toBe(false);
+    expect(isExpenseMonthClosed("2026-10", new Date(2026, 9, 30))).toBe(false);
+    expect(isExpenseMonthClosed("2026-10", new Date(2026, 10, 1))).toBe(true);
+    expect(isExpenseMonthClosed("2026-12", new Date(2027, 0, 1))).toBe(true);
   });
 });
 
 describe("computeMonthlySpend", () => {
-  it("sums expenses by 26..25 competence and keeps all requested months", () => {
+  it("sums expenses by calendar month and keeps all requested months", () => {
     const totals = computeMonthlySpend(
       [
         expense(100, "2026-08-25T00:00:00Z"),
@@ -83,8 +86,8 @@ describe("computeMonthlySpend", () => {
       ["2026-08", "2026-09", "2026-10"]
     );
 
-    expect(totals.get("2026-08")).toBe(100);
-    expect(totals.get("2026-09")).toBe(200);
+    expect(totals.get("2026-08")).toBe(300);
+    expect(totals.get("2026-09")).toBe(0);
     expect(totals.get("2026-10")).toBe(300);
   });
 
@@ -96,6 +99,27 @@ describe("computeMonthlySpend", () => {
 
     expect(totals.get("2026-09")).toBe(200);
     expect(totals.get("2026-10")).toBe(0);
+  });
+
+  it("allocates boundary occurrences exactly once, including historical year boundaries", () => {
+    const totals = computeMonthlySpend(
+      [
+        expense(10, "2026-09-30"),
+        expense(20, "2026-10-01"),
+        expense(30, "2026-10-25"),
+        expense(40, "2026-10-26"),
+        expense(50, "2026-10-28T00:00:00Z"),
+        expense(60, "2026-10-31"),
+        expense(70, "2026-11-01"),
+        expense(80, "2025-12-31"),
+        expense(90, "2026-01-01"),
+      ],
+      ["2025-12", "2026-01", "2026-09", "2026-10", "2026-11"]
+    );
+    expect([...totals.entries()]).toEqual([
+      ["2025-12", 80], ["2026-01", 90], ["2026-09", 10],
+      ["2026-10", 200], ["2026-11", 70],
+    ]);
   });
 });
 
@@ -176,9 +200,9 @@ describe("expense forecast", () => {
 
   it("lists closed expense months from newest to oldest without current competence", () => {
     expect(getClosedExpenseMonths(new Date(2026, 8, 26), 3)).toEqual([
-      "2026-09",
       "2026-08",
       "2026-07",
+      "2026-06",
     ]);
   });
 });
@@ -190,7 +214,7 @@ describe("buildDashboardTrendSeries", () => {
       expenses: [expense(120, "2026-09-10T00:00:00Z")],
       incomes: [income(300, "2026-09-05T00:00:00Z")],
       installments: [installment(200, "2026-10-05T00:00:00Z")],
-      referenceDate: new Date(2026, 8, 26),
+      referenceDate: new Date(2026, 9, 1),
       forecast: { value: 500, monthsUsed: 6, isReducedBase: false },
     });
 
@@ -221,8 +245,8 @@ describe("getDashboardQueryRange", () => {
     const forecastBaseMonths = ["2026-02", "2026-03", "2026-04"];
 
     expect(getDashboardQueryRange(window, forecastBaseMonths)).toEqual({
-      expenseStart: "2026-01-26",
-      expenseEndExclusive: "2027-04-26",
+      expenseStart: "2026-02-01",
+      expenseEndExclusive: "2027-05-01",
       incomeStart: "2026-02-01",
       incomeEndExclusive: "2027-05-01",
     });

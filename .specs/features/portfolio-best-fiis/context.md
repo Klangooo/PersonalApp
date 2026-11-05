@@ -62,6 +62,15 @@ Esses detalhes estão explícitos na especificação para revisão; não represe
 - Manter o painel montado ao alternar abas para preservar input não salvo. O ranking/sino só refletem gravações confirmadas.
 - Sem alterações de Flows, deploy ou commits implícitos.
 
+## Redistribuição por ranking — 2026-11-04
+
+- O usuário confirmou pesos decrescentes conforme posição no ranking, incluindo todos os tickers ranqueados, mesmo ainda não possuídos.
+- FIIs possuídos fora do ranking devem ter venda integral sugerida.
+- A proposta inicial de manter o valor atual em FIIs foi substituída explicitamente por **Categoria > ativo**: uma única simulação, primeiro a meta da categoria e depois as metas individuais dos FIIs. Os demais tipos continuam por categoria.
+- Ranking indisponível/vazio suspende sugestões de FIIs, mas permite visualizar as outras categorias com aviso de resultado parcial.
+- Consulta MCP Dataverse confirmou uma categoria `FIIS` com meta 25% e os 19 ativos FII ativos vinculados a ela. O código usa os vínculos/meta atuais, sem fixar ID/percentual. PAC não estava disponível nos caminhos locais consultados; o MCP autenticado permitiu a consulta sem alterações remotas.
+- Pesos lineares `N..1` materializam a preferência por posição; centavos seguem maior resto com desempate pela posição. A simulação não calcula número de cotas nem executa compras/vendas.
+
 ## Fora de escopo
 
-Recomendação automática de investimentos, busca de FIIs por API, pesos configuráveis, compra/venda automática, mudança de rebalanceamento, exclusão automática de histórico, gráficos, exportação, notificações externas e novo item no menu principal.
+Recomendação automática de investimentos, busca de FIIs por API, pesos configuráveis, compra/venda automática, exclusão automática de histórico, gráficos, exportação, notificações externas e novo item no menu principal. A integração do ranking à sugestão de rebalanceamento foi autorizada posteriormente em 2026-11-04.

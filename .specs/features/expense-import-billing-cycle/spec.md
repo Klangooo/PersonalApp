@@ -1,5 +1,7 @@
 # Ajustes de Importação e Competência de Despesas — Specification
 
+> Atualização em 2026-10-30: EXP-CYCLE-03 e EXP-CYCLE-04, bem como a orientação de ordenação por ocorrência/mês da fatura, são substituídos por [Despesas por mês-calendário](../expense-calendar-month/spec.md). A nova regra mantém a data original nas parceladas e ordena a lista pela data exibida decrescente. Implementação e validação local concluídas, sem deploy; o restante deste documento permanece como registro histórico.
+
 ## Problem Statement
 
 O fluxo de despesas ainda apresenta inconsistências em importação CSV, detecção de duplicidade, competência mensal e exibição de data em despesas parceladas.

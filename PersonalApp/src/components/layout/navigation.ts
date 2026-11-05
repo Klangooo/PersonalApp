@@ -6,7 +6,6 @@ import {
   Landmark,
   Target,
   PiggyBank,
-  FileText,
   Settings,
 } from "lucide-react";
 
@@ -18,6 +17,5 @@ export const navigationItems = [
   { to: "/portfolio", label: "Carteira", icon: Wallet },
   { to: "/wealth", label: "Patrimônio", icon: Landmark },
   { to: "/goals", label: "Metas", icon: Target },
-  { to: "/templates", label: "Templates", icon: FileText },
   { to: "/settings", label: "Configurações", icon: Settings },
 ];

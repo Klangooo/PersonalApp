@@ -40,16 +40,21 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { Cr6ca_categoriesService } from "@/generated/services/Cr6ca_categoriesService";
-import type { Cr6ca_categories } from "@/generated/models/Cr6ca_categoriesModel";
+import type {
+  Cr6ca_categories,
+  Cr6ca_categoriesBase,
+  Cr6ca_categoriescr6ca_type,
+} from "@/generated/models/Cr6ca_categoriesModel";
 import { DynamicIcon } from "@/lib/icon";
 import { getSetting, setSetting } from "@/lib/appsettings";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import MerchantSettings from "@/components/settings/MerchantSettings";
 
 const CategoryType = { Despesa: 100000000, Receita: 100000001 } as const;
 
 interface CategoryForm {
   cr6ca_name: string;
-  cr6ca_type: number;
+  cr6ca_type: Cr6ca_categoriescr6ca_type;
   cr6ca_icon: string;
   cr6ca_color: string;
 }
@@ -63,7 +68,7 @@ const DEFAULT_FORM: CategoryForm = {
 
 interface SeedItem {
   name: string;
-  type: number;
+  type: Cr6ca_categoriescr6ca_type;
   color: string;
   icon: string;
 }
@@ -98,6 +103,7 @@ export default function SettingsPage() {
   const [editId, setEditId] = useState<string | null>(null);
   const [form, setForm] = useState<CategoryForm>(DEFAULT_FORM);
   const [saving, setSaving] = useState(false);
+  const [deletingCategory, setDeletingCategory] = useState(false);
 
   // ── Tab 2: Preferences ──
   const [salary, setSalary] = useState("");
@@ -139,8 +145,14 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
-    loadCategories();
-    loadPreferences();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) {
+        void loadCategories();
+        void loadPreferences();
+      }
+    });
+    return () => { active = false; };
   }, []);
 
   // ── Category CRUD ──
@@ -154,7 +166,7 @@ export default function SettingsPage() {
     setEditId(cat.cr6ca_categoryid);
     setForm({
       cr6ca_name: cat.cr6ca_name,
-      cr6ca_type: (cat.cr6ca_type as number) ?? CategoryType.Despesa,
+      cr6ca_type: cat.cr6ca_type ?? CategoryType.Despesa,
       cr6ca_icon: cat.cr6ca_icon ?? "",
       cr6ca_color: cat.cr6ca_color ?? "#3b82f6",
     });
@@ -170,15 +182,15 @@ export default function SettingsPage() {
           cr6ca_name: form.cr6ca_name,
           cr6ca_color: form.cr6ca_color,
           cr6ca_icon: form.cr6ca_icon,
-          cr6ca_type: form.cr6ca_type as any,
+          cr6ca_type: form.cr6ca_type,
         });
       } else {
         await Cr6ca_categoriesService.create({
           cr6ca_name: form.cr6ca_name,
           cr6ca_color: form.cr6ca_color,
           cr6ca_icon: form.cr6ca_icon,
-          cr6ca_type: form.cr6ca_type as any,
-        } as any);
+          cr6ca_type: form.cr6ca_type,
+        } as Omit<Cr6ca_categoriesBase, "cr6ca_categoryid">);
       }
       setDialogOpen(false);
       await loadCategories();
@@ -189,8 +201,28 @@ export default function SettingsPage() {
 
   async function deleteCategory(id: string) {
     if (!window.confirm("Excluir esta categoria?")) return;
-    await Cr6ca_categoriesService.delete(id);
-    await loadCategories();
+    setDeletingCategory(true);
+    setCatError(null);
+    try {
+      await Cr6ca_categoriesService.delete(id);
+      // The generated delete service discards its result, so verify before removing the row.
+      const result = await Cr6ca_categoriesService.getAll({
+        filter: `cr6ca_categoryid eq ${id}`,
+        select: ["cr6ca_categoryid"],
+      });
+      if (!result.success) {
+        throw new Error(result.error?.message ?? "Não foi possível confirmar a exclusão.");
+      }
+      if (result.data.length > 0) {
+        throw new Error("A categoria continua cadastrada; a exclusão pode ter sido bloqueada por uma referência.");
+      }
+      await loadCategories();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Não foi possível excluir a categoria.";
+      setCatError(`${message} Se a categoria estiver vinculada a um estabelecimento, remova ou troque a categoria padrão na aba Estabelecimentos e tente novamente.`);
+    } finally {
+      setDeletingCategory(false);
+    }
   }
 
   // ── Preferences ──
@@ -227,8 +259,8 @@ export default function SettingsPage() {
             cr6ca_name: cat.name,
             cr6ca_color: cat.color,
             cr6ca_icon: cat.icon,
-            cr6ca_type: cat.type as any,
-          } as any);
+            cr6ca_type: cat.type,
+          } as Omit<Cr6ca_categoriesBase, "cr6ca_categoryid">);
           created++;
         }
       }
@@ -250,15 +282,16 @@ export default function SettingsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Configurações</h1>
         <p className="text-muted-foreground">
-          Gerencie categorias e preferências do app.
+          Gerencie categorias, estabelecimentos e preferências do app.
         </p>
       </div>
 
       <Tabs defaultValue="categories">
-        <TabsList>
-          <TabsTrigger value="categories">Categorias</TabsTrigger>
-          <TabsTrigger value="preferences">Preferências</TabsTrigger>
-          <TabsTrigger value="seed">Dados Iniciais</TabsTrigger>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start gap-1">
+          <TabsTrigger className="min-h-11" value="categories">Categorias</TabsTrigger>
+          <TabsTrigger className="min-h-11" value="merchants">Estabelecimentos</TabsTrigger>
+          <TabsTrigger className="min-h-11" value="preferences">Preferências</TabsTrigger>
+          <TabsTrigger className="min-h-11" value="seed">Dados Iniciais</TabsTrigger>
         </TabsList>
 
         {/* ── Tab 1: Categorias ── */}
@@ -272,7 +305,7 @@ export default function SettingsPage() {
           </div>
 
           {catError && (
-            <p className="text-sm text-destructive">{catError}</p>
+            <p role="alert" className="text-sm text-destructive">{catError}</p>
           )}
 
           {loadingCats ? (
@@ -328,6 +361,7 @@ export default function SettingsPage() {
                         <Button
                           variant="ghost"
                           className="min-h-11 text-destructive hover:text-destructive"
+                          disabled={deletingCategory}
                           onClick={() => deleteCategory(cat.cr6ca_categoryid)}
                         >
                           <Trash2 className="mr-2 h-4 w-4" />
@@ -410,7 +444,8 @@ export default function SettingsPage() {
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="text-destructive hover:text-destructive"
+                              className="min-h-11 min-w-11 text-destructive hover:text-destructive"
+                              disabled={deletingCategory}
                               onClick={() => deleteCategory(cat.cr6ca_categoryid)}
                               title="Excluir"
                             >
@@ -500,6 +535,10 @@ export default function SettingsPage() {
           )}
         </TabsContent>
 
+        <TabsContent value="merchants">
+          <MerchantSettings />
+        </TabsContent>
+
         {/* ── Tab 3: Dados Iniciais ── */}
         <TabsContent value="seed" className="space-y-4">
           <h2 className="text-lg font-semibold pt-2">Dados Iniciais</h2>
@@ -569,7 +608,7 @@ export default function SettingsPage() {
               <Select
                 value={form.cr6ca_type.toString()}
                 onValueChange={(v) =>
-                  setForm((f) => ({ ...f, cr6ca_type: parseInt(v) }))
+                  setForm((f) => ({ ...f, cr6ca_type: v === CategoryType.Receita.toString() ? CategoryType.Receita : CategoryType.Despesa }))
                 }
               >
                 <SelectTrigger id="cat-type">

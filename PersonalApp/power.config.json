@@ -99,6 +99,11 @@
           "entitySetName": "cr6ca_wealthadjustments",
           "logicalName": "cr6ca_wealthadjustment",
           "isHidden": false
+        },
+        "estabelecimentos": {
+          "entitySetName": "cr6ca_merchants",
+          "logicalName": "cr6ca_merchant",
+          "isHidden": false
         }
       },
       "environmentVariableName": ""

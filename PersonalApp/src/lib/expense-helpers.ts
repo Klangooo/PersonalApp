@@ -7,8 +7,6 @@ export const ExpenseType = {
   Parcelada: 100000002,
 } as const;
 
-const EXPENSE_BILLING_CYCLE_ROLLOVER_DAY = 26;
-
 export function typeLabel(type?: number): string {
   switch (type) {
     case ExpenseType.Fixa:
@@ -49,29 +47,23 @@ function shiftMonthKey(monthKey: string, monthsToAdd: number): string {
   return `${targetYear}-${String(normalizedMonth + 1).padStart(2, "0")}`;
 }
 
-/** Returns expense-month bounds in date-only format: [previous month 26, current month 26). */
+/** Returns calendar-month bounds in date-only format: [first day, next month's first day). */
 export function getExpenseMonthBounds(monthKey: string): {
   start: string;
   endExclusive: string;
 } {
-  const previousMonthKey = shiftMonthKey(monthKey, -1);
-  const [startYear, startMonth] = previousMonthKey.split("-").map(Number);
-  const [endYear, endMonth] = monthKey.split("-").map(Number);
+  const nextMonthKey = shiftMonthKey(monthKey, 1);
+  const [startYear, startMonth] = monthKey.split("-").map(Number);
+  const [endYear, endMonth] = nextMonthKey.split("-").map(Number);
   return {
-    start: formatDateOnly(startYear, startMonth, EXPENSE_BILLING_CYCLE_ROLLOVER_DAY),
-    endExclusive: formatDateOnly(endYear, endMonth, EXPENSE_BILLING_CYCLE_ROLLOVER_DAY),
+    start: formatDateOnly(startYear, startMonth, 1),
+    endExclusive: formatDateOnly(endYear, endMonth, 1),
   };
 }
 
-/** Converts a date to the expense month key using the 26→next-month billing cycle. */
+/** Converts a local date to its calendar expense month key. */
 export function expenseMonthKey(date: Date): string {
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const day = date.getDate();
-
-  const targetMonth = day >= EXPENSE_BILLING_CYCLE_ROLLOVER_DAY ? month + 1 : month;
-  const targetDate = new Date(year, targetMonth, 1);
-  return `${targetDate.getFullYear()}-${String(targetDate.getMonth() + 1).padStart(2, "0")}`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 /** Parses an ISO/date-only string and returns its expense month key. */
@@ -98,6 +90,19 @@ export function resolveExpenseDisplayDate(expense: Cr6ca_expenses): string | und
     baseDate.includes("T") ? baseDate.slice(0, 10) : baseDate,
     -(installmentNumber - 1)
   );
+}
+
+export function sortExpensesByDisplayDate(
+  expenses: readonly Cr6ca_expenses[]
+): Cr6ca_expenses[] {
+  return [...expenses].sort((a, b) => {
+    const dateA = resolveExpenseDisplayDate(a);
+    const dateB = resolveExpenseDisplayDate(b);
+    if (dateA === dateB) return 0;
+    if (!dateA) return 1;
+    if (!dateB) return -1;
+    return dateA > dateB ? -1 : 1;
+  });
 }
 
 /** Generates a UUID for grouping related expenses (fixed/installment series). */

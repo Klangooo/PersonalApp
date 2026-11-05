@@ -17,6 +17,7 @@ import {
   computeMonthlyWealthEvolution,
   WealthAdjustmentDirection,
   WEALTH_TRANSACTION_CUTOFF,
+  WEALTH_START_MONTH,
 } from "../accumulated-wealth-helpers";
 
 describe("filter builders", () => {
@@ -32,7 +33,7 @@ describe("filter builders", () => {
       "cr6ca_income_date ge 2026-09-01T00:00:00Z and cr6ca_income_date lt 2026-10-01T00:00:00Z"
     );
     expect(buildWealthExpenseFilter(reference)).toContain(
-      "cr6ca_expense_date ge 2026-08-26T00:00:00Z and cr6ca_expense_date lt 2026-09-26T00:00:00Z"
+      "cr6ca_expense_date ge 2026-09-01T00:00:00Z and cr6ca_expense_date lt 2026-10-01T00:00:00Z"
     );
     expect(buildWealthIncomeFilter(reference)).toContain(
       "cr6ca_income_date ge 2026-07-26T00:00:00Z"
@@ -137,7 +138,7 @@ describe("investment, goal and manual adjustment summaries", () => {
 });
 
 describe("computeAccumulatedWealth", () => {
-  it("applies formula with month/cycle windows and cutoff without counting goals twice", () => {
+  it("applies formula with calendar-month windows and cutoff without counting goals twice", () => {
     const result = computeAccumulatedWealth({
       referenceDate: new Date(2026, 8, 10),
       incomes: [
@@ -182,11 +183,11 @@ describe("computeAccumulatedWealth", () => {
       incomeAndConfirmedReceivables: 1300,
       manualInput: 90,
       manualOutput: 40,
-      expenses: 500,
+      expenses: 1099,
     });
     // Goals remain informational because their money is already represented by investments.
-    // total = investments (200) + income (1300) + manualIn (90) - manualOut (40) - expenses (500) = 1050
-    expect(result.totalAccumulated).toBe(1050);
+    // total = investments (200) + income (1300) + manualIn (90) - manualOut (40) - expenses (1099) = 451
+    expect(result.totalAccumulated).toBe(451);
   });
 
   it("returns zeros when no data is available", () => {
@@ -227,6 +228,53 @@ describe("computeAccumulatedWealth", () => {
 });
 
 describe("computeMonthlyWealthEvolution", () => {
+  it("uses calendar expenses for current wealth and historical evolution without moving the cutoff", () => {
+    const expenses = [
+      { cr6ca_amount: 999, cr6ca_expense_date: "2026-07-25" },
+      { cr6ca_amount: 5, cr6ca_expense_date: "2026-07-26" },
+      { cr6ca_amount: 10, cr6ca_expense_date: "2026-09-30" },
+      { cr6ca_amount: 20, cr6ca_expense_date: "2026-10-01" },
+      { cr6ca_amount: 30, cr6ca_expense_date: "2026-10-25" },
+      { cr6ca_amount: 40, cr6ca_expense_date: "2026-10-26" },
+      { cr6ca_amount: 50, cr6ca_expense_date: "2026-10-28T00:00:00Z" },
+      { cr6ca_amount: 60, cr6ca_expense_date: "2026-10-31" },
+      { cr6ca_amount: 70, cr6ca_expense_date: "2026-11-01" },
+    ] as Cr6ca_expenses[];
+    const input = {
+      expenses,
+      incomes: [],
+      assets: [],
+      positions: [],
+      manualAdjustments: [],
+      referenceDate: new Date(2026, 9, 30),
+    };
+    const current = computeAccumulatedWealth(input);
+    expect(current.referenceExpenseCycleMonth).toBe("2026-10");
+    expect(current.breakdown.expenses).toBe(200);
+    expect(current.totalAccumulated).toBe(-200);
+    expect(buildWealthExpenseFilter(input.referenceDate)).toBe(
+      "statecode eq 0 and cr6ca_expense_date ge 2026-10-01T00:00:00Z and cr6ca_expense_date lt 2026-11-01T00:00:00Z and cr6ca_expense_date ge 2026-07-26T00:00:00Z"
+    );
+    const next = computeAccumulatedWealth({ ...input, referenceDate: new Date(2026, 10, 1) });
+    expect(next.breakdown.expenses).toBe(70);
+    expect(next.totalAccumulated).toBe(-70);
+    const points = computeMonthlyWealthEvolution({
+      ...input, referenceDate: new Date(2026, 10, 1),
+    });
+    expect(points.map(({ monthKey, monthlyExpenses, totalWealth }) => ({
+      monthKey, monthlyExpenses, totalWealth,
+    }))).toEqual([
+      { monthKey: "2026-08", monthlyExpenses: 0, totalWealth: 0 },
+      { monthKey: "2026-09", monthlyExpenses: 10, totalWealth: -10 },
+      { monthKey: "2026-10", monthlyExpenses: 200, totalWealth: -210 },
+      { monthKey: "2026-11", monthlyExpenses: 70, totalWealth: -280 },
+    ]);
+    const july = computeAccumulatedWealth({ ...input, referenceDate: new Date(2026, 6, 30) });
+    expect(july.breakdown.expenses).toBe(5);
+    expect(WEALTH_TRANSACTION_CUTOFF).toBe("2026-07-26");
+    expect(WEALTH_START_MONTH).toBe("2026-08");
+  });
+
   it("computes month-by-month points with cumulative wealth from cutoff month", () => {
     const reference = new Date(2026, 8, 15); // 2026-09
     const points = computeMonthlyWealthEvolution({
@@ -236,9 +284,7 @@ describe("computeMonthlyWealthEvolution", () => {
         { cr6ca_amount: 2500, cr6ca_income_date: "2026-09-05T00:00:00Z" },
       ] as Cr6ca_incomes[],
       expenses: [
-        // cycle 2026-08 is 2026-07-26 .. 2026-08-25
         { cr6ca_amount: 800, cr6ca_expense_date: "2026-08-10T00:00:00Z" },
-        // cycle 2026-09 is 2026-08-26 .. 2026-09-25
         { cr6ca_amount: 1200, cr6ca_expense_date: "2026-09-02T00:00:00Z" },
       ] as Cr6ca_expenses[],
       assets: [{ cr6ca_assetid: "a1", cr6ca_type: 100000000 as never }] as unknown as Cr6ca_assets[],

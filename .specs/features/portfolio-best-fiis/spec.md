@@ -2,7 +2,7 @@
 
 **Data:** 2026-10-23  
 **Escopo:** submódulo simples de Carteira.  
-**Estado:** implementação técnica concluída; validação e ressalvas em [tasks.md](./tasks.md). Sem deploy.  
+**Estado:** implementação publicada em 2026-11-04; validação e ressalvas em [tasks.md](./tasks.md). Aceite autenticado no host pendente.
 **Decisões da conversa:** [context.md](./context.md).
 **Plano de implementação:** [tasks.md](./tasks.md).
 
@@ -19,6 +19,7 @@ O ranking representa somente as listas informadas pelo usuário; não é uma an�
 - Persistir apenas os inputs mensais; calcular ranking, contagens e estados a partir deles.
 - Não criar configurações de peso, pontuação ajustável, gráficos, integrações externas, notificações push ou rotinas de exclusão.
 - Não vincular o input ao cadastro de ativos: um FII pode constar na lista sem estar na carteira.
+- A redistribuição usa uma única simulação: mantém as metas das categorias e discrimina por ativo o valor-meta da categoria de FIIs conforme o ranking. Não executa operações.
 - Implementação e consultas/alterações necessárias no ambiente autorizadas pelo usuário em 2026-10-23. Deploy e commits não estão incluídos implicitamente.
 
 ## Regras de domínio
@@ -228,6 +229,24 @@ Não é necessário documento separado de arquitetura. A pedido do usuário, a i
 - Integração controlada via autenticação silenciosa do CLI, sem expor tokens: criação com ID explícito, leitura, atualização, rejeição de ID duplicado e rejeição de valor excedendo o limite preservando a versão salva. Fixture com chave exclusiva `best_fiis_integration_<uuid>` removida pelo próprio ID ao concluir.
 - MCP PersonalApp indisponível por desafio OAuth HTTP 401. PAC e API Dataverse autenticada pelo cache do CLI foram usados como alternativa; nenhuma credencial no código do aplicativo ou documentação.
 
+## Extensão — Redistribuição por FII (2026-11-04)
+
+### BFII-09 — Discriminar a meta da categoria por ativo
+
+- Preservar o cálculo existente de metas por categoria sobre `saldo atual + aporte`; aporte zero continua válido. Não fixar 25% no código: usar a meta configurada.
+- Dentro da categoria de FIIs, distribuir o valor-meta entre todos os `N` tickers do ranking, inclusive FIIs ainda não cadastrados/possuídos, com pesos `N, N-1, ..., 1`. Exemplo: sete posições usam pesos `7..1`, soma 28.
+- Arredondar os valores-meta em centavos pelo maior resto; empate de restos favorece a melhor posição. A soma das metas individuais deve ser exatamente a meta em centavos da categoria.
+- Sugerir comprar/vender a diferença entre saldo atual e saldo-meta por ticker, mantendo as linhas já alinhadas. Todo FII possuído fora do ranking tem meta zero e venda integral sugerida.
+- Normalizar `.SA` e agregar saldos do mesmo ticker. Quantidades de cotas, custos, impostos e liquidez não fazem parte desta simulação de valores em reais.
+- A categoria de FIIs não deve aparecer também como movimentação agregada: substituir sua movimentação pelo detalhamento por ticker. Os totais de compra/aplicação e venda/resgate devem incluir todas as movimentações uma única vez, conservando `aplicar - resgatar = aporte`.
+- Reconhecer a categoria existente pelos vínculos dos ativos FII. Se não houver nenhum FII cadastrado, aceitar somente categoria chamada `FII`/`FIIS`. Não vincular por GUID fixo nem inferir tipo apenas da meta percentual.
+- Categoria ausente/ambígua, mistura de outros tipos na mesma categoria, inconsistência de saldo ou falta de cotação válida suspendem operações de FIIs com aviso explícito.
+- Ranking vazio ou indisponível não é autorização para vender todos os FIIs. Suspender suas operações, manter somente sugestões das outras categorias e rotular a simulação como parcial; não prometer conservação do aporte ou total projetado para essa lista incompleta.
+- Com mês atual pendente e ranking disponível, usar a referência já calculada pela janela e informar o mês usado.
+- Ao mudar os dados ou ranking com o modal aberto, recalcular o resultado exibido com o aporte já informado; não manter uma sugestão obsoleta.
+
+**Teste independente:** categoria já na meta com troca interna de fundos, aporte zero/positivo, metas diferentes de 25%, vendas integrais fora do top 15, pesos/centavos com 1/7/15 posições, ticker novo, meta zero, falta de ranking/cotação e preservação da redistribuição sem FIIs.
+
 ## Rastreabilidade
 
 | ID | Requisito | Estado |
@@ -240,5 +259,6 @@ Não é necessário documento separado de arquitetura. A pedido do usuário, a i
 | BFII-06 | Destaque na carteira | Especificado |
 | BFII-07 | Sino de pendência | Especificado |
 | BFII-08 | Falhas e preservação da carteira | Especificado |
+| BFII-09 | Redistribuição categoria → FII por ranking | Implementado; evidências em tasks |
 
-**Cobertura:** 8 requisitos implementados e mapeados em [tasks.md](./tasks.md), com testes de domínio/dados, verificação funcional controlada e ressalvas de baseline documentadas. Publicação e aceite no app hospedado não executados.
+**Cobertura:** requisitos implementados e mapeados em [tasks.md](./tasks.md), com testes de domínio/dados e verificações controladas. Extensão publicada em 2026-11-04; aceite no app hospedado pendente.

@@ -479,7 +479,7 @@ export default function DashboardPage() {
                           <dd>{expense.cr6ca_expense_date ? formatDateBR(expense.cr6ca_expense_date) : "—"}</dd>
                         </div>
                         <div>
-                          <dt className="text-muted-foreground">Descrição</dt>
+                          <dt className="text-muted-foreground">Estabelecimento</dt>
                           <dd className="font-medium">{expense.cr6ca_name ?? "—"}</dd>
                         </div>
                         <div>
@@ -514,7 +514,7 @@ export default function DashboardPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Data</TableHead>
-                <TableHead>Descrição</TableHead>
+                <TableHead>Estabelecimento</TableHead>
                 <TableHead>Categoria</TableHead>
                 <TableHead className="text-right">Valor</TableHead>
               </TableRow>

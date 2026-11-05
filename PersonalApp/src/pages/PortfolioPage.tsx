@@ -613,6 +613,8 @@ export default function PortfolioPage() {
         onOpenChange={setRedistributionOpen}
         allocations={categoryAllocations}
         totalCurrentValue={totalCurrentValue}
+        assets={assetRows}
+        bestFiisSnapshot={bestFiis.snapshot}
       />
     </div>
   );

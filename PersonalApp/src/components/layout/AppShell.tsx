@@ -14,7 +14,6 @@ const titles: Record<string, string> = {
   "/portfolio": "Carteira",
   "/wealth": "Patrimônio",
   "/goals": "Metas",
-  "/templates": "Templates",
   "/settings": "Configurações",
 };
 

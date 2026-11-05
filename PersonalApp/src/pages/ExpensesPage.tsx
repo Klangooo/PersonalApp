@@ -30,6 +30,7 @@ import {
   expenseMonthKey,
   ExpenseType,
   resolveExpenseDisplayDate,
+  sortExpensesByDisplayDate,
   topCategoryByExpense,
   totalInstallmentsAmount,
   typeLabel,
@@ -46,7 +47,7 @@ const EXPENSE_SELECT = [
   "cr6ca_expense_type",
   "cr6ca_installment_number",
   "cr6ca_total_installments",
-  "cr6ca_notes",
+  "cr6ca_description",
   "cr6ca_group_id",
   "_cr6ca_category_value",
 ];
@@ -109,7 +110,7 @@ export default function ExpensesPage() {
       });
 
       if (res.success) {
-        setExpenses(res.data);
+        setExpenses(sortExpensesByDisplayDate(res.data));
       } else {
         setError(res.error?.message ?? "Erro ao carregar despesas.");
       }
@@ -258,7 +259,7 @@ export default function ExpensesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Data</TableHead>
-                <TableHead>Descrição</TableHead>
+                <TableHead>Estabelecimento</TableHead>
                 <TableHead>Categoria</TableHead>
                 <TableHead>Tipo</TableHead>
                 <TableHead>Parcelas</TableHead>
@@ -300,7 +301,12 @@ export default function ExpensesPage() {
                         {displayDate ? formatDateBR(displayDate) : "—"}
                       </TableCell>
 
-                      <TableCell>{expense.cr6ca_name ?? "—"}</TableCell>
+                      <TableCell>
+                        <p>{expense.cr6ca_name ?? "—"}</p>
+                        {expense.cr6ca_description && (
+                          <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{expense.cr6ca_description}</p>
+                        )}
+                      </TableCell>
 
                       <TableCell>
                         {cat ? (
@@ -432,9 +438,9 @@ export default function ExpensesPage() {
                       </p>
                     )}
 
-                  {expense.cr6ca_notes && (
-                    <p className="break-words text-sm text-muted-foreground">
-                      {expense.cr6ca_notes}
+                  {expense.cr6ca_description && (
+                    <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                      {expense.cr6ca_description}
                     </p>
                   )}
 

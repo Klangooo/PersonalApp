@@ -1,5 +1,7 @@
 # Context — Ajustes de Importação e Competência de Despesas
 
+> Decisões atualizadas em 2026-10-30: o ciclo 26..25 e a ordenação por ocorrência/mês da fatura foram substituídos pelo mês-calendário e pela ordenação por data exibida decrescente. A data original das parceladas permanece. Ver [novo contexto](../expense-calendar-month/context.md) e [nova especificação](../expense-calendar-month/spec.md). Implementação e validação local concluídas, sem deploy; as decisões abaixo registram o contexto anterior.
+
 ## Decisões do usuário
 
 1. Regra de duplicidade na importação CSV: **mesmo valor + mesma data**.

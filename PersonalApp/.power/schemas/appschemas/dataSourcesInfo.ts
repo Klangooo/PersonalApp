@@ -75,6 +75,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "cr6ca_merchants": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "cr6ca_merchantid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "cr6ca_positions": {
     "tableId": "",
     "version": "",
