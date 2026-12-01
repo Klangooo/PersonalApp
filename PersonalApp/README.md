@@ -170,13 +170,33 @@ Contrato, plano e evidências: [spec](../.specs/features/expense-merchants-categ
 - Cadastro, geração de séries e detecção de duplicidade no CSV permanecem inalterados. Rankings por valor no Dashboard continuam ordenados por valor.
 - Contrato, decisões e evidências: [especificação](../.specs/features/expense-calendar-month/spec.md), [contexto](../.specs/features/expense-calendar-month/context.md) e [tasks](../.specs/features/expense-calendar-month/tasks.md).
 
+## Pesquisa de despesas
+
+- A pesquisa filtra enquanto você digita, sem Enter ou seleção de campo, dentro do mês, categoria e tipo selecionados.
+- Busca trechos completos de estabelecimento, descrição, data exibida ou valor. Ignora caixa e acentos; não divide palavras entre campos.
+- Exemplos: `cafe`, `05/11`, `1500,50`, `1500.50` ou `R$ 1.500,50`. Nas parceladas, a data pesquisada é a original exibida, não a competência.
+- A descrição permanece abaixo do estabelecimento, sem coluna nova, e também é pesquisável.
+- Lista desktop/mobile e os três resumos usam os mesmos resultados. Limpar a pesquisa restaura as despesas dos filtros atuais; trocar filtros preserva o texto digitado.
+- A filtragem é local após carregar todas as páginas do conjunto; digitar não consulta o Dataverse.
+- Contrato e evidências: [especificação](../.specs/features/expense-series-search/spec.md), [contexto](../.specs/features/expense-series-search/context.md) e [tasks](../.specs/features/expense-series-search/tasks.md).
+
+## Edição do total de parcelas
+
+- Aumentar o total adiciona somente as parcelas ao final da série; parcelas anteriormente excluídas não são recriadas.
+- Reduzir o total remove números acima do novo limite, com confirmação, e não permite um total menor que o número da parcela aberta. Cancelar a confirmação não salva nenhum campo.
+- Todas as parcelas mantidas recebem o novo denominador. Valores históricos permanecem; o valor editado continua sendo por parcela e a propagação existente para futuras é preservada.
+- A edição de séries e a exclusão de parcelas usam exclusividade entre abas compatíveis do mesmo navegador/origem. **Não ajuste a mesma série simultaneamente em outros dispositivos ou clientes antigos**: não há proteção entre dispositivos.
+- Se o navegador não oferecer Web Locks ou o armazenamento necessário estiver indisponível, o ajuste é bloqueado antes de gravar.
+- Falhas parciais mantêm a operação pendente no armazenamento local. Reabra uma parcela da série e use **Retomar ajuste pendente**; não limpe os dados do navegador durante a recuperação. Novas edições/exclusões ficam bloqueadas enquanto houver ajuste pendente.
+- Retomadas reutilizam os IDs das novas parcelas e verificam o estado persistido antes de concluir. Não há transação global ou rollback automático.
+- A descrição continua no layout atual. Não é necessário alterar schema para estas melhorias.
+
 ## Importação de fatura CSV (despesas parceladas)
 
 - Ao importar uma linha marcada como parcelada (`N de M`), o app gera automaticamente todas as parcelas da compra (da `1` até a `M`), distribuídas mês a mês.
 - A descrição de cada linha pode ser editada antes da importação (o valor inicial vem do CSV).
-- Antes de importar, o app valida possíveis duplicidades de parcelas já cadastradas com base em:
-  - valor da parcela,
-  - proximidade da data da parcela,
-  - número da parcela e total de parcelas,
-  - e similaridade da descrição (quando aplicável).
-- Quando há possível duplicidade, a linha fica sinalizada e exige confirmação explícita do usuário (`Importar mesmo assim`) antes da gravação.
+- Para parceladas, a checagem prioriza **estabelecimento completo normalizado + total de parcelas + valor de cada parcela com diferença de até R$ 0,10**, inclusive. Ignora caixa, acentos, pontuação e espaços redundantes; não usa descrição nem guarda-chuvas de categoria. A parcela atual pode ser diferente (`2/10` e `3/10`), assim como as datas de cobrança.
+- Se não houver coincidência nessa regra, mantém **data exibida da compra + valor exato em centavos** como alternativa. A regra de despesas não parceladas permanece inalterada. Ambas também verificam linhas anteriores do próprio CSV.
+- A consulta percorre todas as páginas e inclui parcelas armazenadas depois da janela de datas do arquivo, para reconhecer compras com parcelas restantes em outros meses. Mantém a limitação existente de reconstrução da data original no fim do mês.
+- Possíveis duplicatas são sinalizadas e desmarcadas por segurança. Para importar uma compra legítima coincidente, selecione a linha novamente: antes de gravar, a checagem será repetida com o estabelecimento/tipo revisados e exigirá confirmação explícita para importar mesmo assim. Cancelar desmarca as coincidências e não grava nada. Confirmar pode gerar novamente todas as parcelas; a regra é um alerta, não uma identificação infalível da compra.
+- O modal de conflito recebe categorias com tipo e estado explícitos pela mesma consulta paginada usada na categorização, evitando lista vazia por projeção incompleta.

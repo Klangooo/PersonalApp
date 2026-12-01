@@ -32,6 +32,7 @@ describe("merchant data", () => {
     mocks.categories.mockResolvedValueOnce(ok([category], "next")).mockResolvedValueOnce(ok([{ ...category, cr6ca_categoryid: "travel" }]));
     expect(await loadActiveExpenseCategories()).toHaveLength(2);
     expect(mocks.categories.mock.calls[0][0].filter).toBe("statecode eq 0 and cr6ca_type eq 100000000");
+    expect(mocks.categories.mock.calls[0][0].select).toEqual(expect.arrayContaining(["statecode", "cr6ca_type"]));
     expect(mocks.categories.mock.calls[1][0].skipToken).toBe("next");
     expect(mocks.rules).not.toHaveBeenCalled();
     expect(mocks.expenses).not.toHaveBeenCalled();

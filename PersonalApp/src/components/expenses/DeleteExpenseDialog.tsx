@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/dialog";
 import type { Cr6ca_expenses } from "@/generated/models/Cr6ca_expensesModel";
 import { Cr6ca_expensesService } from "@/generated/services/Cr6ca_expensesService";
+import { ExpenseType } from "@/lib/expense-helpers";
+import { withExpenseSeriesEditLock, type ExpenseSeriesService } from "@/lib/expense-series-operations";
 
 interface Props {
   open: boolean;
@@ -30,8 +32,44 @@ export function DeleteExpenseDialog({
 
   const hasGroup = !!expense.cr6ca_group_id;
 
+  async function deleteInstallments(includeFuture: boolean) {
+    if (!expense?.cr6ca_group_id || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await withExpenseSeriesEditLock(
+        expense.cr6ca_group_id,
+        expense.cr6ca_expenseid,
+        expense.cr6ca_total_installments ?? 0,
+        expense.cr6ca_installment_number ?? 0,
+        async (service: ExpenseSeriesService, series) => {
+          const targets = series.filter(item => includeFuture
+            ? !!item.cr6ca_expense_date && !!expense.cr6ca_expense_date &&
+              item.cr6ca_expense_date >= expense.cr6ca_expense_date
+            : item.cr6ca_expenseid === expense.cr6ca_expenseid);
+          const results = await Promise.allSettled(targets.map(item => service.delete(item.cr6ca_expenseid)));
+          const failed = results.find(result => result.status === "rejected");
+          if (failed?.status === "rejected") {
+            throw new Error(failed.reason instanceof Error ? failed.reason.message : "Erro ao excluir parcelas.");
+          }
+        },
+      );
+      onDeleted();
+      onOpenChange(false);
+    } catch (cause) {
+      onDeleted();
+      setError(cause instanceof Error ? cause.message : "Erro ao excluir parcelas.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function deleteOne() {
     if (!expense) return;
+    if (hasGroup && expense.cr6ca_expense_type === ExpenseType.Parcelada) {
+      await deleteInstallments(false);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -47,6 +85,10 @@ export function DeleteExpenseDialog({
 
   async function deleteThisAndFuture() {
     if (!expense || !expense.cr6ca_group_id || !expense.cr6ca_expense_date) return;
+    if (expense.cr6ca_expense_type === ExpenseType.Parcelada) {
+      await deleteInstallments(true);
+      return;
+    }
     setBusy(true);
     setError(null);
 

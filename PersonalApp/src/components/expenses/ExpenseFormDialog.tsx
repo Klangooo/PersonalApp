@@ -30,6 +30,15 @@ import {
   buildInstallmentOccurrences,
   generateGroupId,
 } from "@/lib/expense-helpers";
+import {
+  getPendingExpenseSeriesAdjustment,
+  resumeExpenseSeriesAdjustment,
+  previewExpenseSeriesAdjustment,
+  executeExpenseSeriesAdjustment,
+  type PendingExpenseSeriesSummary,
+  type ExpenseSeriesService,
+  withExpenseSeriesEditLock,
+} from "@/lib/expense-series-operations";
 
 interface Props {
   open: boolean;
@@ -106,6 +115,8 @@ function ExpenseFormSession({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [conflictRevision, setConflictRevision] = useState(0);
+  const [pendingSeries, setPendingSeries] = useState<PendingExpenseSeriesSummary | null>(null);
+  const [pendingSeriesError, setPendingSeriesError] = useState<string | null>(null);
   const revision = useRef(0);
   const automaticCategory = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -116,6 +127,63 @@ function ExpenseFormSession({
   useEffect(() => {
     return () => { revision.current += 1; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (
+      !open ||
+      expense?.cr6ca_expense_type !== ExpenseType.Parcelada ||
+      !expense.cr6ca_group_id
+    ) {
+      return () => { active = false; };
+    }
+    void getPendingExpenseSeriesAdjustment(expense.cr6ca_group_id)
+      .then((pending) => {
+        if (active) setPendingSeries(pending);
+      })
+      .catch((cause) => {
+        if (active) {
+          setPendingSeriesError(
+            cause instanceof Error
+              ? cause.message
+              : "Não foi possível verificar a operação pendente desta série.",
+          );
+        }
+      });
+    return () => { active = false; };
+  }, [open, expense?.cr6ca_expense_type, expense?.cr6ca_group_id]);
+
+  async function refreshPendingSeries(groupId: string) {
+    try {
+      setPendingSeries(await getPendingExpenseSeriesAdjustment(groupId));
+    } catch (cause) {
+      setPendingSeriesError(
+        cause instanceof Error
+          ? cause.message
+          : "Não foi possível verificar a operação pendente desta série.",
+      );
+    }
+  }
+
+  async function handleResumeSeries() {
+    if (submitting.current || !pendingSeries) return;
+    submitting.current = true;
+    setSaving(true);
+    setError(null);
+    try {
+      await resumeExpenseSeriesAdjustment(pendingSeries.groupId);
+      setPendingSeries(null);
+      onSaved();
+      onOpenChange(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Não foi possível retomar o ajuste de parcelas.");
+      onSaved();
+      await refreshPendingSeries(pendingSeries.groupId);
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  }
 
   function set(key: keyof FormState, value: string) {
     if (submitting.current) return;
@@ -189,6 +257,7 @@ function ExpenseFormSession({
     setSaving(true);
     setSearchState("idle");
     setError(null);
+    let refreshSeriesAfterFailure = false;
 
     try {
       const currentCategories = await loadActiveExpenseCategories();
@@ -233,34 +302,115 @@ function ExpenseFormSession({
             updatePayload.cr6ca_total_installments = parseInt(form.totalInstallments, 10);
         }
 
-        const res = await Cr6ca_expensesService.update(
-          expense.cr6ca_expenseid,
-          updatePayload
-        );
-        if (!res.success) throw new Error(res.error?.message ?? "Erro ao salvar.");
+        if (
+          expense.cr6ca_expense_type === ExpenseType.Parcelada &&
+          expType !== ExpenseType.Parcelada
+        ) {
+          throw new Error("Não é possível converter uma parcela enquanto esta série é editada.");
+        }
+        if (
+          expense.cr6ca_expense_type === ExpenseType.Parcelada &&
+          expType === ExpenseType.Parcelada &&
+          Number(form.installmentNumber) !== expense.cr6ca_installment_number
+        ) {
+          throw new Error("Não é permitido renumerar uma parcela nesta edição.");
+        }
 
-        // Propagate only the amount to future siblings.
-        const groupId = expense.cr6ca_group_id;
-        const isRecurring =
-          expType === ExpenseType.Fixa || expType === ExpenseType.Parcelada;
-        if (groupId && isRecurring && expense.cr6ca_expense_date) {
-          const list = await Cr6ca_expensesService.getAll({
-            filter:
-              `statecode eq 0 and cr6ca_group_id eq '${groupId}' ` +
-              `and cr6ca_expense_date gt ${expense.cr6ca_expense_date}`,
-            select: ["cr6ca_expenseid"],
-          });
-          if (!list.success) {
-            throw new Error(list.error?.message ?? "Despesa salva; não foi possível carregar as próximas ocorrências.");
+        const totalInput = form.totalInstallments.trim();
+        const totalChanged =
+          expType === ExpenseType.Parcelada &&
+          expense.cr6ca_expense_type === ExpenseType.Parcelada &&
+          (totalInput === "" || Number(totalInput) !== expense.cr6ca_total_installments);
+        if (totalChanged) {
+          if (
+            !expense.cr6ca_installment_number ||
+            Number(form.installmentNumber) !== expense.cr6ca_installment_number
+          ) {
+            throw new Error("Não é permitido renumerar a parcela junto com o ajuste do total.");
           }
-          const propagate: Partial<Cr6ca_expensesBase> = { cr6ca_amount: amount };
-          const results = await Promise.all(
-            list.data.map((e) =>
-              Cr6ca_expensesService.update(e.cr6ca_expenseid, propagate)
-            )
+          const input = {
+            series: [expense],
+            currentExpenseId: expense.cr6ca_expenseid,
+            targetTotal: form.totalInstallments,
+            installmentDate: form.date,
+            newInstallmentFields: basePayload,
+          };
+          refreshSeriesAfterFailure = true;
+          const confirmedPlan = await previewExpenseSeriesAdjustment(input);
+          if (confirmedPlan.deletes.length > 0) {
+            const installments = confirmedPlan.deletes
+              .map((item) => item.installmentNumber)
+              .join(", ");
+            const accepted = window.confirm(
+              `Serão removidas ${confirmedPlan.deletes.length} parcelas (${installments}) desta série. ` +
+              "Cancelar não salvará nenhuma parte da edição. A exclusividade é garantida somente neste navegador; " +
+              "não edite esta série simultaneamente em outro dispositivo. Deseja continuar?",
+            );
+            if (!accepted) return;
+          }
+          await executeExpenseSeriesAdjustment({
+            input,
+            confirmedPlan,
+            currentUpdatePayload: updatePayload,
+          });
+          setPendingSeries(null);
+          onSaved();
+          onOpenChange(false);
+          return;
+        }
+
+        const saveEditedExpense = async (
+          service: Pick<ExpenseSeriesService, "update" | "getAll">,
+          series?: Cr6ca_expenses[],
+        ) => {
+          const res = await service.update(expense.cr6ca_expenseid, updatePayload);
+          if (!res.success) throw new Error(res.error?.message ?? "Erro ao salvar.");
+
+          const groupId = expense.cr6ca_group_id;
+          const isRecurring =
+            expType === ExpenseType.Fixa || expType === ExpenseType.Parcelada;
+          if (groupId && isRecurring && expense.cr6ca_expense_date) {
+            const futureIds = series
+              ? series
+                .filter((item) =>
+                  item.cr6ca_expenseid !== expense.cr6ca_expenseid &&
+                  !!item.cr6ca_expense_date &&
+                  item.cr6ca_expense_date > expense.cr6ca_expense_date!,
+                )
+                .map((item) => item.cr6ca_expenseid)
+              : await service.getAll({
+                filter:
+                  `statecode eq 0 and cr6ca_group_id eq '${groupId}' ` +
+                  `and cr6ca_expense_date gt ${expense.cr6ca_expense_date}`,
+                select: ["cr6ca_expenseid"],
+              }).then((list) => {
+                if (!list.success) {
+                  throw new Error(list.error?.message ?? "Despesa salva; não foi possível carregar as próximas ocorrências.");
+                }
+                return list.data.map((item) => item.cr6ca_expenseid);
+              });
+            const propagate: Partial<Cr6ca_expensesBase> = { cr6ca_amount: amount };
+            const results = await Promise.all(
+              futureIds.map((id) => service.update(id, propagate)),
+            );
+            const failed = results.find((result) => !result.success);
+            if (failed) throw new Error(failed.error?.message ?? "Despesa salva; não foi possível atualizar todas as próximas ocorrências.");
+          }
+        };
+
+        if (
+          expense.cr6ca_expense_type === ExpenseType.Parcelada &&
+          expense.cr6ca_group_id
+        ) {
+          await withExpenseSeriesEditLock(
+            expense.cr6ca_group_id,
+            expense.cr6ca_expenseid,
+            expense.cr6ca_total_installments ?? 0,
+            expense.cr6ca_installment_number ?? 0,
+            (service, series) => saveEditedExpense(service, series),
           );
-          const failed = results.find((result) => !result.success);
-          if (failed) throw new Error(failed.error?.message ?? "Despesa salva; não foi possível atualizar todas as próximas ocorrências.");
+        } else {
+          await saveEditedExpense(Cr6ca_expensesService);
         }
 
         onSaved();
@@ -319,6 +469,10 @@ function ExpenseFormSession({
       onOpenChange(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erro ao salvar despesa.");
+      if (refreshSeriesAfterFailure) onSaved();
+      if (expense?.cr6ca_group_id) {
+        await refreshPendingSeries(expense.cr6ca_group_id);
+      }
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -330,7 +484,7 @@ function ExpenseFormSession({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
-        className="sm:max-w-[480px]"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[480px]"
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -343,7 +497,28 @@ function ExpenseFormSession({
           </DialogTitle>
         </DialogHeader>
 
-        <fieldset className="space-y-4 py-2" disabled={saving}>
+        {expense?.cr6ca_expense_type === ExpenseType.Parcelada && (
+          <p className="mb-3 text-sm text-muted-foreground" role="note">
+            O ajuste da série é exclusivo a este navegador. Não edite a mesma série simultaneamente em outro dispositivo.
+          </p>
+        )}
+        {pendingSeriesError && (
+          <p className="mb-3 text-sm text-destructive" role="alert">{pendingSeriesError}</p>
+        )}
+        {pendingSeries && (
+          <div className="mb-3 space-y-2 rounded-md border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-100">
+            <p>
+              Há um ajuste confirmado pendente para {pendingSeries.targetTotal} parcelas
+              {pendingSeries.deleteInstallments.length
+                ? `; exclusões previstas: ${pendingSeries.deleteInstallments.join(", ")}`
+                : ""}. Retome-o antes de iniciar outra edição nesta série.
+            </p>
+            <Button type="button" onClick={handleResumeSeries} disabled={saving}>
+              {saving ? "Verificando..." : "Retomar ajuste pendente"}
+            </Button>
+          </div>
+        )}
+        <fieldset className="space-y-4 py-2" disabled={saving || !!pendingSeries}>
           <div className="space-y-1">
             <Label htmlFor="exp-name">Estabelecimento *</Label>
             <Input
@@ -510,7 +685,7 @@ function ExpenseFormSession({
           >
             Cancelar
           </Button>
-          <Button onClick={handleSubmit} disabled={saving}>
+          <Button onClick={handleSubmit} disabled={saving || !!pendingSeries}>
             {saving ? "Salvando..." : "Salvar"}
           </Button>
         </DialogFooter>

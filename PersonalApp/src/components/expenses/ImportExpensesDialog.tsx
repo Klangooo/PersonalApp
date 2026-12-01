@@ -3,6 +3,7 @@ import { AlertTriangle, Loader2, Upload } from "lucide-react";
 import { useMerchantCategorization } from "@/hooks/useMerchantCategorization";
 import { normalizeMerchantName, normalizeMerchantPrefix, type CategoryResolution } from "@/lib/merchant-categorization";
 import { loadActiveExpenseCategories } from "@/lib/merchant-data";
+import { detectExpenseImportDuplicates } from "@/lib/expense-import-duplicates";
 import { CategoryConflictDialog } from "./CategoryConflictDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,6 @@ import {
   buildInstallmentOccurrencesFromPurchaseDate,
   ExpenseType,
   generateGroupId,
-  resolveExpenseDisplayDate,
 } from "@/lib/expense-helpers";
 import { formatBRL, formatDateBR } from "@/lib/utils";
 
@@ -202,7 +202,7 @@ export function ImportExpensesDialog({
         const duplicateCount = [...duplicateScan.hitsByRowId.keys()].length;
         setError(
           duplicateCount > 0
-            ? "Encontramos duplicatas por valor da parcela + data da compra. Elas já foram desmarcadas automaticamente."
+            ? "Encontramos possíveis duplicatas por estabelecimento, total de parcelas e valor (até R$ 0,10 de diferença), ou pela data da compra e valor exato. Elas foram desmarcadas; selecione novamente para confirmar a importação mesmo assim."
             : null
         );
       } catch (error) {
@@ -272,15 +272,6 @@ export function ImportExpensesDialog({
     }
   }
 
-  function addDays(baseDate: string, daysToAdd: number): string {
-    const [year, month, day] = baseDate.split("-").map(Number);
-    const date = new Date(Date.UTC(year, month - 1, day + daysToAdd));
-    return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(
-      2,
-      "0"
-    )}-${String(date.getUTCDate()).padStart(2, "0")}`;
-  }
-
   function countPlannedCreates(row: CsvImportRow, state: RowState): number {
     if (
       state.expenseType === ExpenseType.Parcelada &&
@@ -292,71 +283,17 @@ export function ImportExpensesDialog({
     return 1;
   }
 
-  function amountToCents(value: number): number {
-    return Math.round((value + Number.EPSILON) * 100);
-  }
-
   async function detectDuplicates(
     inputRows: CsvImportRow[]
   ): Promise<{ hitsByRowId: Map<number, number>; error: string | null }> {
-    if (!inputRows.length) {
-      return { hitsByRowId: new Map(), error: null };
-    }
-
-    let minDate = inputRows[0].date;
-    let maxDate = inputRows[0].date;
-    for (const row of inputRows) {
-      if (row.date < minDate) minDate = row.date;
-      if (row.date > maxDate) maxDate = row.date;
-    }
-    const maxDateExclusive = addDays(maxDate, 1);
-
-    const existingResult = await Cr6ca_expensesService.getAll({
-      filter:
-        `statecode eq 0 and cr6ca_expense_date ge ${minDate}T00:00:00Z` +
-        ` and cr6ca_expense_date lt ${maxDateExclusive}T00:00:00Z`,
-      select: [
-        "cr6ca_expense_date",
-        "cr6ca_amount",
-        "cr6ca_expense_type",
-        "cr6ca_installment_number",
-      ],
-    });
-    if (!existingResult.success) {
+    try {
+      return { hitsByRowId: await detectExpenseImportDuplicates(inputRows), error: null };
+    } catch (cause) {
       return {
         hitsByRowId: new Map(),
-        error:
-          existingResult.error?.message ?? "Erro ao validar possíveis duplicidades.",
+        error: cause instanceof Error ? cause.message : "Erro ao validar possíveis duplicidades.",
       };
     }
-
-    const existingByPurchaseDateAndAmount = new Map<string, number>();
-    for (const expense of existingResult.data) {
-      const purchaseDate = resolveExpenseDisplayDate(expense);
-      if (!purchaseDate) continue;
-      const cents = amountToCents(expense.cr6ca_amount ?? 0);
-      const key = `${purchaseDate}|${cents}`;
-      existingByPurchaseDateAndAmount.set(
-        key,
-        (existingByPurchaseDateAndAmount.get(key) ?? 0) + 1
-      );
-    }
-
-    const hitsByRowId = new Map<number, number>();
-    const seenKeysInCurrentImport = new Map<string, number>();
-    for (const row of inputRows) {
-      const key = `${row.date}|${amountToCents(row.amount)}`;
-      const existingHits = existingByPurchaseDateAndAmount.get(key) ?? 0;
-      const priorCsvHits = seenKeysInCurrentImport.get(key) ?? 0;
-      const hits = existingHits + priorCsvHits;
-      if (hits > 0) {
-        hitsByRowId.set(row.id, hits);
-      } else {
-        seenKeysInCurrentImport.set(key, priorCsvHits + 1);
-      }
-    }
-
-    return { hitsByRowId, error: null };
   }
 
   function applyBulkCategory() {
@@ -399,26 +336,42 @@ export function ImportExpensesDialog({
     }
     setImporting(true);
     try {
-    const duplicateScan = await detectDuplicates(selectedRows);
+    const effectiveRows = selectedRows.map(row => ({
+      ...row,
+      merchantName: rowStateRef.current[row.id].merchantName,
+      isInstallment: rowStateRef.current[row.id].expenseType === ExpenseType.Parcelada && row.isInstallment,
+    }));
+    const duplicateScan = await detectDuplicates(effectiveRows);
     if (duplicateScan.error) {
       setError(duplicateScan.error);
       return;
     }
-
-    setRowState((prev) => {
-      return applyDuplicateScanToState(prev, duplicateScan.hitsByRowId);
-    });
 
     const duplicateRows = selectedRows.filter((row) => {
       const hits = duplicateScan.hitsByRowId.get(row.id) ?? 0;
       return hits > 0;
     });
     if (duplicateRows.length) {
-      setError(
-        "Encontramos duplicatas por valor da parcela + data da compra. Elas foram desmarcadas automaticamente."
+      const accepted = window.confirm(
+        `Há possíveis duplicatas nas linhas selecionadas (${duplicateRows.length}). ` +
+        "A comparação prioriza estabelecimento, total de parcelas e diferença de até R$ 0,10 no valor de cada parcela; " +
+        "se não houver coincidência, usa data da compra e valor exato. " +
+        "Importar mesmo assim pode criar novamente todas as parcelas dessas compras. Deseja continuar?",
       );
-      return;
+      if (!accepted) {
+        setRowState(prev => applyDuplicateScanToState(prev, duplicateScan.hitsByRowId));
+        setError("Importação cancelada. As possíveis duplicatas foram desmarcadas; revise as linhas antes de tentar novamente.");
+        return;
+      }
     }
+    setRowState(prev => {
+      const next = { ...prev };
+      for (const row of selectedRows) {
+        next[row.id] = { ...next[row.id], duplicateHits: duplicateScan.hitsByRowId.get(row.id) ?? 0 };
+      }
+      return next;
+    });
+    setError(null);
 
     const activeCategories = await loadActiveExpenseCategories();
     const missingCategory = selectedRows.some((row) => !activeCategories.some(category => category.cr6ca_categoryid === rowState[row.id]?.categoryId));
@@ -744,10 +697,12 @@ export function ImportExpensesDialog({
                             {rs.duplicateHits > 0 ? (
                               <div className="space-y-2">
                                 <Badge variant="outline" className="text-xs">
-                                  duplicada
+                                  Possível duplicata
                                 </Badge>
                                 <p className="text-xs text-muted-foreground">
-                                  Desmarcada automaticamente.
+                                  {rs.included
+                                    ? "Será solicitada confirmação ao importar."
+                                    : "Desmarcada por segurança. Selecione novamente para importar mesmo assim."}
                                 </p>
                               </div>
                             ) : (
